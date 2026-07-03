@@ -1,0 +1,1488 @@
+import "server-only";
+import {
+  Cliente,
+  Compromisso,
+  Contrato,
+  Fatura,
+  ItemAgenda,
+  Prestador,
+  Proposta,
+  ResumoPainel,
+  StatusContrato,
+  StatusProposta,
+} from "./types";
+import { renderContractText } from "./renderContract";
+import { getTemplateById } from "./contractTemplates";
+import { getDb, firebaseConfigurado } from "./firebaseAdmin";
+import { getTenantId, TENANT_DEMO_ID } from "./tenant";
+
+/**
+ * CAMADA DE DADOS — MODO DUPLO (memória OU Firestore)
+ * =====================================================================
+ * Este arquivo continua sendo o ÚNICO lugar que "sabe" onde os dados
+ * moram — nenhuma página fala direto com o Firestore. A diferença agora
+ * é que existem DOIS backends possíveis por trás das mesmas funções:
+ *
+ *   - MODO MEMÓRIA (padrão, sem nenhuma variável de ambiente): um único
+ *     workspace de demonstração inteiro em memória, exatamente como o
+ *     app sempre funcionou. É o que roda com `npm run dev` sem
+ *     configurar nada — não quebra o fluxo local de quem ainda não criou
+ *     um projeto Firebase.
+ *
+ *   - MODO FIRESTORE (quando FIREBASE_SERVICE_ACCOUNT_BASE64 está
+ *     configurada — ver lib/firebaseAdmin.ts): dados reais e
+ *     persistentes, um workspace isolado por pessoa que entrar em
+ *     /entrar com um código de convite (ver lib/tenant.ts). Cada
+ *     workspace vira o documento `prestadores/{tenantId}` no Firestore,
+ *     com subcoleções `clientes`, `contratos`, `faturas`, `compromissos`
+ *     e `propostas`.
+ *
+ * Para reduzir o risco de os dois modos "desalinharem" com o tempo, a
+ * lógica de negócio (validações, montagem de objetos, efeitos colaterais
+ * como criar cliente ao aceitar orçamento) é escrita UMA VEZ SÓ, e só a
+ * camada de leitura/escrita (a interface Persistencia, logo abaixo) tem
+ * uma implementação para cada modo.
+ */
+
+function gerarId(prefixo: string) {
+  return `${prefixo}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function gerarToken() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}
+
+// Data (só a parte da data, sem hora) N dias a partir de hoje — usada nos
+// dados de exemplo do modo memória, pra Agenda sempre mostrar algo
+// relevante independentemente de quando o app for aberto.
+function dataDaquiA(dias: number): string {
+  const data = new Date();
+  data.setDate(data.getDate() + dias);
+  return data.toISOString().slice(0, 10);
+}
+
+function renderizarTextoContrato(params: {
+  templateId: string;
+  prestadorNome: string;
+  prestadorDoc: string;
+  clienteNome: string;
+  clienteDoc?: string;
+  escopo: string;
+  valor: number;
+  prazoDias: number;
+  formaPagamento: string;
+}): string {
+  return renderContractText({
+    templateId: params.templateId,
+    prestadorNome: params.prestadorNome,
+    prestadorDoc: params.prestadorDoc,
+    clienteNome: params.clienteNome,
+    clienteDoc: params.clienteDoc ?? "—",
+    escopo: params.escopo,
+    valor: params.valor,
+    prazoDias: params.prazoDias,
+    formaPagamento: params.formaPagamento,
+  });
+}
+
+// Monta um Contrato completo (incluindo o texto já renderizado) a partir
+// dos dados do prestador e do cliente — usada tanto para criação manual
+// quanto para geração automática a partir de uma proposta aceita, nos
+// dois backends.
+function montarContrato(params: {
+  id: string;
+  prestadorId: string;
+  prestadorNome: string;
+  prestadorDoc: string;
+  clienteId: string;
+  clienteNome: string;
+  clienteDoc?: string;
+  templateId: string;
+  titulo: string;
+  escopo: string;
+  valor: number;
+  prazoDias: number;
+  formaPagamento: string;
+  status: StatusContrato;
+  dataAgendada?: string;
+  horaAgendada?: string;
+  criadoEmOverride?: string;
+}): Contrato {
+  const agora = params.criadoEmOverride ?? new Date().toISOString();
+  return {
+    id: params.id,
+    prestadorId: params.prestadorId,
+    clienteId: params.clienteId,
+    clienteNome: params.clienteNome,
+    categoria: getTemplateById(params.templateId)?.categoria ?? "consultoria",
+    templateId: params.templateId,
+    titulo: params.titulo,
+    escopo: params.escopo,
+    valor: params.valor,
+    prazoDias: params.prazoDias,
+    formaPagamento: params.formaPagamento,
+    status: params.status,
+    textoContrato: renderizarTextoContrato({
+      templateId: params.templateId,
+      prestadorNome: params.prestadorNome,
+      prestadorDoc: params.prestadorDoc,
+      clienteNome: params.clienteNome,
+      clienteDoc: params.clienteDoc,
+      escopo: params.escopo,
+      valor: params.valor,
+      prazoDias: params.prazoDias,
+      formaPagamento: params.formaPagamento,
+    }),
+    linkAssinaturaToken: gerarToken(),
+    dataAgendada: params.dataAgendada,
+    horaAgendada: params.horaAgendada,
+    criadoEm: agora,
+    atualizadoEm: agora,
+  };
+}
+
+// ---------------------------------------------------------------------
+// Interface comum de persistência — cada backend (memória / Firestore)
+// implementa isto uma vez; toda a lógica de negócio abaixo é escrita só
+// contra esta interface, sem saber (nem precisar saber) qual dos dois
+// está por trás.
+// ---------------------------------------------------------------------
+interface Persistencia {
+  getPrestador(): Promise<Prestador>;
+  listClientes(): Promise<Cliente[]>;
+  getCliente(id: string): Promise<Cliente | undefined>;
+  salvarCliente(c: Cliente): Promise<void>;
+  listContratos(): Promise<Contrato[]>;
+  getContrato(id: string): Promise<Contrato | undefined>;
+  salvarContrato(c: Contrato): Promise<void>;
+  listFaturas(): Promise<Fatura[]>;
+  getFatura(id: string): Promise<Fatura | undefined>;
+  salvarFatura(f: Fatura): Promise<void>;
+  listCompromissos(): Promise<Compromisso[]>;
+  getCompromisso(id: string): Promise<Compromisso | undefined>;
+  salvarCompromisso(c: Compromisso): Promise<void>;
+  excluirCompromisso(id: string): Promise<void>;
+  listPropostas(): Promise<Proposta[]>;
+  getProposta(id: string): Promise<Proposta | undefined>;
+  salvarProposta(p: Proposta): Promise<void>;
+}
+
+// =======================================================================
+// MODO MEMÓRIA — implementação de fallback, um único workspace demo
+// =======================================================================
+
+export const PRESTADOR_DEMO: Prestador = {
+  id: TENANT_DEMO_ID,
+  nome: "Rodrigo Rui",
+  cpf: "000.000.000-00",
+  cnpjMei: "00.000.000/0001-00",
+  email: "rrui.adv@gmail.com",
+  telefone: "(11) 90000-0000",
+  cidade: "São Paulo",
+  uf: "SP",
+  asaasSubcontaId: undefined, // ainda não conectado — ver lib/asaas.ts
+  planoAtivo: "gratuito",
+};
+
+// Usada só para popular os dados de exemplo abaixo (com id/data fixos, e
+// já com assinatura simulada em alguns casos).
+function criarContratoSeed(params: {
+  id: string;
+  clienteId: string;
+  clienteNome: string;
+  templateId: string;
+  titulo: string;
+  escopo: string;
+  valor: number;
+  prazoDias: number;
+  formaPagamento: string;
+  status: StatusContrato;
+  criadoEm: string;
+  assinado?: boolean;
+  dataAgendada?: string;
+}): Contrato {
+  const base = montarContrato({
+    id: params.id,
+    prestadorId: PRESTADOR_DEMO.id,
+    prestadorNome: PRESTADOR_DEMO.nome,
+    prestadorDoc: PRESTADOR_DEMO.cnpjMei ?? PRESTADOR_DEMO.cpf,
+    clienteId: params.clienteId,
+    clienteNome: params.clienteNome,
+    templateId: params.templateId,
+    titulo: params.titulo,
+    escopo: params.escopo,
+    valor: params.valor,
+    prazoDias: params.prazoDias,
+    formaPagamento: params.formaPagamento,
+    status: params.status,
+    dataAgendada: params.dataAgendada,
+    criadoEmOverride: params.criadoEm,
+  });
+
+  return {
+    ...base,
+    assinatura: params.assinado
+      ? {
+          nomeDeclarado: params.clienteNome,
+          documentoDeclarado: "—",
+          emailDeclarado: "cliente@example.com",
+          ip: "203.0.113.10",
+          dataHoraISO: params.criadoEm,
+          hashDocumento: "sha256:demo-" + params.id,
+        }
+      : undefined,
+  };
+}
+
+// Tudo dentro desta função só é executado uma vez por processo (ver o
+// bloco "Estado compartilhado" logo abaixo) — ela apenas DESCREVE os
+// dados de exemplo. Isso evita que os arrays sejam recriados do zero a
+// cada recarregamento de módulo do Next.js em desenvolvimento (Fast
+// Refresh / Turbopack), o que fazia com que orçamentos e contratos
+// criados na hora "sumissem" ao navegar para uma rota ainda não
+// compilada nesta sessão do servidor.
+function montarSeedInicial() {
+  const clientes: Cliente[] = [
+    {
+      id: "cli_1",
+      prestadorId: PRESTADOR_DEMO.id,
+      nome: "Condomínio Jardins do Vale",
+      documento: "12.345.678/0001-90",
+      email: "sindico@jardinsdovale.com.br",
+      telefone: "(11) 98888-1111",
+      criadoEm: "2026-05-10T12:00:00.000Z",
+    },
+    {
+      id: "cli_2",
+      prestadorId: PRESTADOR_DEMO.id,
+      nome: "Fernanda Lima",
+      documento: "123.456.789-00",
+      email: "fernanda.lima@gmail.com",
+      criadoEm: "2026-06-02T12:00:00.000Z",
+    },
+    {
+      id: "cli_3",
+      prestadorId: PRESTADOR_DEMO.id,
+      nome: "Restaurante Raiz Orgânica",
+      documento: "98.765.432/0001-10",
+      email: "contato@raizorganica.com.br",
+      telefone: "(21) 97777-2222",
+      criadoEm: "2026-06-18T12:00:00.000Z",
+    },
+  ];
+
+  const contratos: Contrato[] = [
+    criarContratoSeed({
+      id: "ctr_1",
+      clienteId: "cli_1",
+      clienteNome: "Condomínio Jardins do Vale",
+      templateId: "jardinagem",
+      titulo: "Paisagismo da área comum — Jardins do Vale",
+      escopo:
+        "Replantio dos canteiros da entrada, poda das árvores do playground e troca da grama do salão de festas.",
+      valor: 1800,
+      prazoDias: 20,
+      formaPagamento: "50% na assinatura e 50% na entrega, via Pix",
+      status: "concluido",
+      criadoEm: "2026-05-12T14:00:00.000Z",
+      assinado: true,
+      dataAgendada: dataDaquiA(-14),
+    }),
+    criarContratoSeed({
+      id: "ctr_2",
+      clienteId: "cli_2",
+      clienteNome: "Fernanda Lima",
+      templateId: "jardinagem",
+      titulo: "Manutenção mensal de jardim residencial",
+      escopo:
+        "Poda de arbustos, corte de grama, adubação dos canteiros e limpeza geral do jardim, 1x por mês.",
+      valor: 640,
+      prazoDias: 30,
+      formaPagamento: "Pagamento único via Pix na assinatura",
+      status: "assinado",
+      criadoEm: "2026-06-05T09:30:00.000Z",
+      assinado: true,
+      dataAgendada: dataDaquiA(1),
+    }),
+    criarContratoSeed({
+      id: "ctr_3",
+      clienteId: "cli_3",
+      clienteNome: "Restaurante Raiz Orgânica",
+      templateId: "jardinagem",
+      titulo: "Instalação de horta orgânica",
+      escopo:
+        "Montagem de 6 canteiros elevados, sistema de irrigação por gotejamento e plantio inicial de temperos e hortaliças.",
+      valor: 4200,
+      prazoDias: 25,
+      formaPagamento: "3x via Pix (assinatura, entrega parcial, entrega final)",
+      status: "aguardando_assinatura",
+      criadoEm: "2026-06-20T11:15:00.000Z",
+      dataAgendada: dataDaquiA(4),
+    }),
+    criarContratoSeed({
+      id: "ctr_4",
+      clienteId: "cli_3",
+      clienteNome: "Restaurante Raiz Orgânica",
+      templateId: "jardinagem",
+      titulo: "Poda de árvores e limpeza do terreno",
+      escopo:
+        "Poda das árvores do estacionamento, remoção de galhos secos e limpeza do terreno ao fundo do restaurante.",
+      valor: 1500,
+      prazoDias: 30,
+      formaPagamento: "Mensal, via Pix, todo dia 5",
+      status: "rascunho",
+      criadoEm: "2026-06-28T16:45:00.000Z",
+      dataAgendada: dataDaquiA(0),
+    }),
+  ];
+
+  // Exemplos abrangendo vários meses de 2026, pra que os cartões "Quanto
+  // você faturou" (por mês e por ano) e "Faturado este mês" do painel já
+  // mostrem números representativos assim que o app é aberto pela
+  // primeira vez, sem precisar cadastrar nada.
+  const faturas: Fatura[] = [
+    {
+      id: "fat_1",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_1",
+      clienteNome: "Condomínio Jardins do Vale",
+      valor: 1800,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: true,
+      numeroNfse: "2026/000098",
+      vencimento: "2026-05-16T00:00:00.000Z",
+      emitidaEm: "2026-05-14T10:00:00.000Z",
+      pagaEm: "2026-05-15T08:12:00.000Z",
+    },
+    {
+      id: "fat_2",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_2",
+      clienteNome: "Fernanda Lima",
+      valor: 640,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: false,
+      vencimento: "2026-02-05T00:00:00.000Z",
+      emitidaEm: "2026-02-03T09:00:00.000Z",
+      pagaEm: "2026-02-05T09:20:00.000Z",
+    },
+    {
+      id: "fat_3",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_2",
+      clienteNome: "Fernanda Lima",
+      valor: 640,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: false,
+      vencimento: "2026-03-05T00:00:00.000Z",
+      emitidaEm: "2026-03-03T09:00:00.000Z",
+      pagaEm: "2026-03-05T08:50:00.000Z",
+    },
+    {
+      id: "fat_4",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_2",
+      clienteNome: "Fernanda Lima",
+      valor: 640,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: false,
+      vencimento: "2026-04-05T00:00:00.000Z",
+      emitidaEm: "2026-04-03T09:00:00.000Z",
+      pagaEm: "2026-04-05T09:05:00.000Z",
+    },
+    {
+      id: "fat_5",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_2",
+      clienteNome: "Fernanda Lima",
+      valor: 640,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: false,
+      vencimento: "2026-05-05T00:00:00.000Z",
+      emitidaEm: "2026-05-03T09:00:00.000Z",
+      pagaEm: "2026-05-05T09:00:00.000Z",
+    },
+    {
+      id: "fat_6",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_2",
+      clienteNome: "Fernanda Lima",
+      valor: 640,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: false,
+      vencimento: "2026-06-05T00:00:00.000Z",
+      emitidaEm: "2026-06-03T09:00:00.000Z",
+      pagaEm: "2026-06-05T09:10:00.000Z",
+    },
+    {
+      id: "fat_7",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_2",
+      clienteNome: "Fernanda Lima",
+      valor: 640,
+      status: "paga",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: false,
+      vencimento: "2026-07-05T00:00:00.000Z",
+      emitidaEm: "2026-07-01T09:00:00.000Z",
+      pagaEm: "2026-07-01T09:30:00.000Z",
+    },
+    {
+      id: "fat_8",
+      prestadorId: PRESTADOR_DEMO.id,
+      contratoId: "ctr_3",
+      clienteNome: "Restaurante Raiz Orgânica",
+      valor: 4200,
+      status: "pendente",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: true,
+      vencimento: "2026-07-20T00:00:00.000Z",
+      emitidaEm: "2026-07-01T09:00:00.000Z",
+    },
+  ];
+
+  // Compromissos avulsos da Agenda — independentes de Contrato.
+  const compromissos: Compromisso[] = [
+    {
+      id: "comp_1",
+      prestadorId: PRESTADOR_DEMO.id,
+      titulo: "Ligar pro Sítio Boa Vista sobre o orçamento",
+      data: dataDaquiA(2),
+      hora: "14:00",
+      clienteNome: "Sítio Boa Vista",
+      observacoes: "Confirmar se fecham antes do fim da semana.",
+      criadoEm: "2026-06-30T10:00:00.000Z",
+      atualizadoEm: "2026-06-30T10:00:00.000Z",
+    },
+  ];
+
+  const propostas: Proposta[] = [
+    {
+      id: "prop_1",
+      prestadorId: PRESTADOR_DEMO.id,
+      clienteNome: "Sítio Boa Vista",
+      clienteEmail: "contato@sitioboavista.com.br",
+      categoria: "jardinagem",
+      templateId: "jardinagem",
+      titulo: "Manutenção de jardim — proposta inicial",
+      escopo:
+        "Corte de grama, poda de cercas-vivas e revisão do sistema de irrigação da área externa.",
+      valor: 1200,
+      prazoDias: 30,
+      formaPagamento: "Mensal, via Pix, todo dia 10",
+      status: "enviada",
+      linkPropostaToken: gerarToken(),
+      criadoEm: "2026-06-29T15:00:00.000Z",
+      atualizadoEm: "2026-06-29T15:00:00.000Z",
+    },
+  ];
+
+  return { clientes, contratos, faturas, compromissos, propostas };
+}
+
+// Por quê pendurado em "globalThis": em desenvolvimento, o Next.js/
+// Turbopack recarrega módulos a cada alteração de arquivo (Fast Refresh)
+// e também na primeira vez que uma rota ainda não visitada é compilada.
+// Se os arrays fossem `const` direto no topo do módulo, cada um desses
+// recarregamentos criaria uma cópia NOVA e vazia dos dados. Guardando o
+// estado em `globalThis`, ele sobrevive a esses recarregamentos — só é
+// recriado de verdade quando o processo do servidor reinicia.
+const globalParaStore = globalThis as unknown as {
+  __freelaMockStore?: ReturnType<typeof montarSeedInicial>;
+};
+
+const memoria =
+  globalParaStore.__freelaMockStore ??
+  (globalParaStore.__freelaMockStore = montarSeedInicial());
+
+const persistenciaMemoria: Persistencia = {
+  async getPrestador() {
+    return PRESTADOR_DEMO;
+  },
+  async listClientes() {
+    return memoria.clientes;
+  },
+  async getCliente(id) {
+    return memoria.clientes.find((c) => c.id === id);
+  },
+  async salvarCliente(c) {
+    const i = memoria.clientes.findIndex((x) => x.id === c.id);
+    if (i >= 0) memoria.clientes[i] = c;
+    else memoria.clientes.unshift(c);
+  },
+  async listContratos() {
+    return memoria.contratos;
+  },
+  async getContrato(id) {
+    return memoria.contratos.find((c) => c.id === id);
+  },
+  async salvarContrato(c) {
+    const i = memoria.contratos.findIndex((x) => x.id === c.id);
+    if (i >= 0) memoria.contratos[i] = c;
+    else memoria.contratos.unshift(c);
+  },
+  async listFaturas() {
+    return memoria.faturas;
+  },
+  async getFatura(id) {
+    return memoria.faturas.find((f) => f.id === id);
+  },
+  async salvarFatura(f) {
+    const i = memoria.faturas.findIndex((x) => x.id === f.id);
+    if (i >= 0) memoria.faturas[i] = f;
+    else memoria.faturas.unshift(f);
+  },
+  async listCompromissos() {
+    return memoria.compromissos;
+  },
+  async getCompromisso(id) {
+    return memoria.compromissos.find((c) => c.id === id);
+  },
+  async salvarCompromisso(c) {
+    const i = memoria.compromissos.findIndex((x) => x.id === c.id);
+    if (i >= 0) memoria.compromissos[i] = c;
+    else memoria.compromissos.unshift(c);
+  },
+  async excluirCompromisso(id) {
+    const i = memoria.compromissos.findIndex((c) => c.id === id);
+    if (i !== -1) memoria.compromissos.splice(i, 1);
+  },
+  async listPropostas() {
+    return memoria.propostas;
+  },
+  async getProposta(id) {
+    return memoria.propostas.find((p) => p.id === id);
+  },
+  async salvarProposta(p) {
+    const i = memoria.propostas.findIndex((x) => x.id === p.id);
+    if (i >= 0) memoria.propostas[i] = p;
+    else memoria.propostas.unshift(p);
+  },
+};
+
+// =======================================================================
+// MODO FIRESTORE — um workspace real por tenantId, sob prestadores/{id}
+// =======================================================================
+
+function criarPersistenciaFirestore(tenantId: string): Persistencia {
+  const base = getDb().collection("prestadores").doc(tenantId);
+
+  return {
+    async getPrestador() {
+      const snap = await base.get();
+      if (!snap.exists) {
+        throw new Error(
+          "Workspace não encontrado no Firestore. Entre novamente em /entrar."
+        );
+      }
+      return snap.data() as Prestador;
+    },
+    async listClientes() {
+      const snap = await base.collection("clientes").get();
+      return snap.docs.map((d) => d.data() as Cliente);
+    },
+    async getCliente(id) {
+      const snap = await base.collection("clientes").doc(id).get();
+      return snap.exists ? (snap.data() as Cliente) : undefined;
+    },
+    async salvarCliente(c) {
+      await base.collection("clientes").doc(c.id).set(c);
+    },
+    async listContratos() {
+      const snap = await base.collection("contratos").get();
+      return snap.docs.map((d) => d.data() as Contrato);
+    },
+    async getContrato(id) {
+      const snap = await base.collection("contratos").doc(id).get();
+      return snap.exists ? (snap.data() as Contrato) : undefined;
+    },
+    async salvarContrato(c) {
+      await base.collection("contratos").doc(c.id).set(c);
+    },
+    async listFaturas() {
+      const snap = await base.collection("faturas").get();
+      return snap.docs.map((d) => d.data() as Fatura);
+    },
+    async getFatura(id) {
+      const snap = await base.collection("faturas").doc(id).get();
+      return snap.exists ? (snap.data() as Fatura) : undefined;
+    },
+    async salvarFatura(f) {
+      await base.collection("faturas").doc(f.id).set(f);
+    },
+    async listCompromissos() {
+      const snap = await base.collection("compromissos").get();
+      return snap.docs.map((d) => d.data() as Compromisso);
+    },
+    async getCompromisso(id) {
+      const snap = await base.collection("compromissos").doc(id).get();
+      return snap.exists ? (snap.data() as Compromisso) : undefined;
+    },
+    async salvarCompromisso(c) {
+      await base.collection("compromissos").doc(c.id).set(c);
+    },
+    async excluirCompromisso(id) {
+      await base.collection("compromissos").doc(id).delete();
+    },
+    async listPropostas() {
+      const snap = await base.collection("propostas").get();
+      return snap.docs.map((d) => d.data() as Proposta);
+    },
+    async getProposta(id) {
+      const snap = await base.collection("propostas").doc(id).get();
+      return snap.exists ? (snap.data() as Proposta) : undefined;
+    },
+    async salvarProposta(p) {
+      await base.collection("propostas").doc(p.id).set(p);
+    },
+  };
+}
+
+// Cria um workspace novo e vazio no Firestore — chamada pela página
+// /entrar (ver app/entrar/actions.ts) depois de validar o código de
+// convite. Não existe equivalente no modo memória (lá só existe o único
+// workspace de demonstração, fixo).
+export async function criarWorkspace(
+  tenantId: string,
+  dados?: { nome?: string; email?: string }
+): Promise<void> {
+  if (!firebaseConfigurado()) {
+    throw new Error(
+      "Criar novos workspaces exige o Firestore configurado — ver FIREBASE_SERVICE_ACCOUNT_BASE64 no README."
+    );
+  }
+  const novoPrestador: Prestador = {
+    id: tenantId,
+    nome: dados?.nome?.trim() || "Meu negócio",
+    cpf: "",
+    email: dados?.email?.trim() || "",
+    telefone: "",
+    cidade: "",
+    uf: "",
+    planoAtivo: "gratuito",
+  };
+  await getDb().collection("prestadores").doc(tenantId).set(novoPrestador);
+}
+
+// Resolve qual Persistencia usar na requisição atual: se o Firestore
+// estiver configurado, lê o cookie de workspace (ver lib/tenant.ts) e
+// aponta pro Firestore; senão, cai no modo memória (workspace único).
+async function persistencia(): Promise<Persistencia> {
+  if (firebaseConfigurado()) {
+    const tenantId = await getTenantId();
+    if (!tenantId) {
+      throw new Error(
+        "Nenhum workspace ativo. Acesse /entrar com um código de convite."
+      );
+    }
+    return criarPersistenciaFirestore(tenantId);
+  }
+  return persistenciaMemoria;
+}
+
+// Localiza um Contrato/Proposta por token SEM depender de cookie de
+// workspace — é o caminho usado pelas páginas públicas (/assinar/[token]
+// e /proposta/[token]), que quem abre é o CLIENTE do prestador, sem
+// nenhum workspace próprio. No modo Firestore, isso exige uma busca
+// "collection group" (varre a subcoleção de todos os workspaces de uma
+// vez — ver nota sobre índices em lib/firebaseAdmin.ts). No modo
+// memória, como só existe um workspace, é uma busca comum.
+async function localizarContratoPorTokenGlobal(
+  token: string
+): Promise<{ p: Persistencia; contrato: Contrato } | undefined> {
+  if (firebaseConfigurado()) {
+    const snap = await getDb()
+      .collectionGroup("contratos")
+      .where("linkAssinaturaToken", "==", token)
+      .limit(1)
+      .get();
+    if (snap.empty) return undefined;
+    const doc = snap.docs[0];
+    const tenantId = doc.ref.parent.parent?.id;
+    if (!tenantId) return undefined;
+    return { p: criarPersistenciaFirestore(tenantId), contrato: doc.data() as Contrato };
+  }
+  const achado = await persistenciaMemoria.listContratos();
+  const contrato = achado.find((c) => c.linkAssinaturaToken === token);
+  return contrato ? { p: persistenciaMemoria, contrato } : undefined;
+}
+
+async function localizarPropostaPorTokenGlobal(
+  token: string
+): Promise<{ p: Persistencia; proposta: Proposta } | undefined> {
+  if (firebaseConfigurado()) {
+    const snap = await getDb()
+      .collectionGroup("propostas")
+      .where("linkPropostaToken", "==", token)
+      .limit(1)
+      .get();
+    if (snap.empty) return undefined;
+    const doc = snap.docs[0];
+    const tenantId = doc.ref.parent.parent?.id;
+    if (!tenantId) return undefined;
+    return { p: criarPersistenciaFirestore(tenantId), proposta: doc.data() as Proposta };
+  }
+  const lista = await persistenciaMemoria.listPropostas();
+  const proposta = lista.find((pr) => pr.linkPropostaToken === token);
+  return proposta ? { p: persistenciaMemoria, proposta } : undefined;
+}
+
+// ---------------------------------------------------------------------
+// API da camada de dados (o que as páginas efetivamente chamam) —
+// idêntica à de antes; por trás, cada função decide (via persistencia())
+// se fala com a memória ou com o Firestore.
+// ---------------------------------------------------------------------
+
+export async function getPrestadorAtual(): Promise<Prestador> {
+  const p = await persistencia();
+  return p.getPrestador();
+}
+
+export async function listContratos(): Promise<Contrato[]> {
+  const p = await persistencia();
+  const lista = await p.listContratos();
+  return [...lista].sort(
+    (a, b) => +new Date(b.criadoEm) - +new Date(a.criadoEm)
+  );
+}
+
+// Usada tanto no fluxo normal (dentro do app, com cookie de workspace)
+// quanto pela página pública de proposta, que precisa olhar o contrato
+// já gerado a partir de um orçamento aceito SEM ter cookie nenhum (ver
+// app/proposta/[token]/page.tsx). Por isso, sem cookie e com Firestore
+// configurado, cai numa busca por id em todos os workspaces.
+export async function getContrato(id: string): Promise<Contrato | undefined> {
+  if (firebaseConfigurado()) {
+    const tenantId = await getTenantId();
+    if (tenantId) {
+      return criarPersistenciaFirestore(tenantId).getContrato(id);
+    }
+    const snap = await getDb()
+      .collectionGroup("contratos")
+      .where("id", "==", id)
+      .limit(1)
+      .get();
+    return snap.empty ? undefined : (snap.docs[0].data() as Contrato);
+  }
+  return persistenciaMemoria.getContrato(id);
+}
+
+export async function getContratoPorToken(
+  token: string
+): Promise<Contrato | undefined> {
+  const achado = await localizarContratoPorTokenGlobal(token);
+  return achado?.contrato;
+}
+
+export async function listClientes(): Promise<Cliente[]> {
+  const p = await persistencia();
+  const lista = await p.listClientes();
+  return [...lista].sort((a, b) => a.nome.localeCompare(b.nome));
+}
+
+export async function getCliente(id: string): Promise<Cliente | undefined> {
+  const p = await persistencia();
+  return p.getCliente(id);
+}
+
+export async function listFaturas(): Promise<Fatura[]> {
+  const p = await persistencia();
+  const lista = await p.listFaturas();
+  return [...lista].sort(
+    (a, b) => +new Date(b.emitidaEm) - +new Date(a.emitidaEm)
+  );
+}
+
+export async function getFatura(id: string): Promise<Fatura | undefined> {
+  const p = await persistencia();
+  return p.getFatura(id);
+}
+
+export async function listPropostas(): Promise<Proposta[]> {
+  const p = await persistencia();
+  const lista = await p.listPropostas();
+  return [...lista].sort(
+    (a, b) => +new Date(b.criadoEm) - +new Date(a.criadoEm)
+  );
+}
+
+export async function getProposta(id: string): Promise<Proposta | undefined> {
+  const p = await persistencia();
+  return p.getProposta(id);
+}
+
+export async function getPropostaPorToken(
+  token: string
+): Promise<Proposta | undefined> {
+  const achado = await localizarPropostaPorTokenGlobal(token);
+  return achado?.proposta;
+}
+
+/**
+ * Lista unificada da Agenda: junta (1) os contratos com uma data marcada
+ * e (2) os compromissos avulsos. Inclui passado e futuro. Só exclui
+ * contratos cancelados.
+ */
+export async function listAgenda(): Promise<ItemAgenda[]> {
+  const p = await persistencia();
+  const [contratos, compromissos, clientes] = await Promise.all([
+    p.listContratos(),
+    p.listCompromissos(),
+    p.listClientes(),
+  ]);
+
+  const itensContrato: ItemAgenda[] = contratos
+    .filter((c) => Boolean(c.dataAgendada) && c.status !== "cancelado")
+    .map((c) => {
+      const cliente = clientes.find((cl) => cl.id === c.clienteId);
+      return {
+        chave: `ctr_${c.id}`,
+        origem: "contrato" as const,
+        contratoId: c.id,
+        titulo: c.titulo,
+        data: c.dataAgendada as string,
+        clienteNome: c.clienteNome,
+        clienteTelefone: cliente?.telefone,
+        valor: c.valor,
+        statusContrato: c.status,
+      };
+    });
+
+  const itensAvulsos: ItemAgenda[] = compromissos.map((co) => ({
+    chave: `comp_${co.id}`,
+    origem: "avulso" as const,
+    compromissoId: co.id,
+    contratoId: co.contratoId,
+    titulo: co.titulo,
+    data: co.data,
+    hora: co.hora,
+    clienteNome: co.clienteNome,
+    clienteTelefone: co.clienteTelefone,
+    observacoes: co.observacoes,
+  }));
+
+  return [...itensContrato, ...itensAvulsos].sort((a, b) =>
+    (a.data + (a.hora ?? "99:99")).localeCompare(b.data + (b.hora ?? "99:99"))
+  );
+}
+
+export async function getCompromisso(
+  id: string
+): Promise<Compromisso | undefined> {
+  const p = await persistencia();
+  return p.getCompromisso(id);
+}
+
+export async function criarCompromisso(dados: {
+  titulo: string;
+  data: string;
+  hora?: string;
+  clienteId?: string;
+  clienteNome?: string;
+  clienteTelefone?: string;
+  observacoes?: string;
+  contratoId?: string;
+  propostaId?: string;
+}): Promise<Compromisso> {
+  const p = await persistencia();
+  const prestador = await p.getPrestador();
+  const agora = new Date().toISOString();
+  const novo: Compromisso = {
+    id: gerarId("comp"),
+    prestadorId: prestador.id,
+    titulo: dados.titulo,
+    data: dados.data,
+    hora: dados.hora,
+    clienteId: dados.clienteId,
+    clienteNome: dados.clienteNome,
+    clienteTelefone: dados.clienteTelefone,
+    observacoes: dados.observacoes,
+    contratoId: dados.contratoId,
+    propostaId: dados.propostaId,
+    criadoEm: agora,
+    atualizadoEm: agora,
+  };
+  await p.salvarCompromisso(novo);
+  return novo;
+}
+
+export async function atualizarCompromisso(
+  id: string,
+  dados: {
+    titulo: string;
+    data: string;
+    hora?: string;
+    clienteNome?: string;
+    clienteTelefone?: string;
+    observacoes?: string;
+  }
+): Promise<void> {
+  const p = await persistencia();
+  const existente = await p.getCompromisso(id);
+  if (!existente) throw new Error("Compromisso não encontrado");
+  await p.salvarCompromisso({
+    ...existente,
+    titulo: dados.titulo,
+    data: dados.data,
+    hora: dados.hora,
+    clienteNome: dados.clienteNome,
+    clienteTelefone: dados.clienteTelefone,
+    observacoes: dados.observacoes,
+    atualizadoEm: new Date().toISOString(),
+  });
+}
+
+export async function excluirCompromisso(id: string): Promise<void> {
+  const p = await persistencia();
+  const existente = await p.getCompromisso(id);
+  if (!existente) throw new Error("Compromisso não encontrado");
+  await p.excluirCompromisso(id);
+}
+
+export async function getResumoPainel(): Promise<ResumoPainel> {
+  const p = await persistencia();
+  const [contratos, faturas, propostas] = await Promise.all([
+    p.listContratos(),
+    p.listFaturas(),
+    p.listPropostas(),
+  ]);
+
+  const contratosAtivos = contratos.filter((c) =>
+    ["aguardando_assinatura", "assinado"].includes(c.status)
+  ).length;
+  const aguardandoAssinatura = contratos.filter(
+    (c) => c.status === "aguardando_assinatura"
+  ).length;
+  const faturasEmitidas = faturas.length;
+  const valorAReceber = faturas
+    .filter((f) => f.status === "pendente" || f.status === "atrasada")
+    .reduce((soma, f) => soma + f.valor, 0);
+  const propostasEmAberto = propostas.filter(
+    (p) => p.status === "enviada"
+  ).length;
+
+  return {
+    contratosAtivos,
+    aguardandoAssinatura,
+    faturasEmitidas,
+    valorAReceber,
+    propostasEmAberto,
+  };
+}
+
+// ---------------------------------------------------------------------
+// Mutações (Server Actions chamam estas funções — ver app/**/actions.ts)
+// ---------------------------------------------------------------------
+
+export async function criarCliente(dados: {
+  nome: string;
+  documento: string;
+  email: string;
+  telefone?: string;
+}): Promise<Cliente> {
+  const p = await persistencia();
+  const prestador = await p.getPrestador();
+  const novo: Cliente = {
+    id: gerarId("cli"),
+    prestadorId: prestador.id,
+    nome: dados.nome,
+    documento: dados.documento,
+    email: dados.email,
+    telefone: dados.telefone,
+    criadoEm: new Date().toISOString(),
+  };
+  await p.salvarCliente(novo);
+  return novo;
+}
+
+export async function criarContrato(dados: {
+  clienteId: string;
+  templateId: string;
+  titulo: string;
+  escopo: string;
+  valor: number;
+  prazoDias: number;
+  formaPagamento: string;
+  dataAgendada?: string;
+  horaAgendada?: string;
+}): Promise<Contrato> {
+  const p = await persistencia();
+  const [prestador, cliente] = await Promise.all([
+    p.getPrestador(),
+    p.getCliente(dados.clienteId),
+  ]);
+  if (!cliente) throw new Error("Cliente não encontrado");
+
+  const novo = montarContrato({
+    id: gerarId("ctr"),
+    prestadorId: prestador.id,
+    prestadorNome: prestador.nome,
+    prestadorDoc: prestador.cnpjMei ?? prestador.cpf,
+    clienteId: cliente.id,
+    clienteNome: cliente.nome,
+    clienteDoc: cliente.documento,
+    templateId: dados.templateId,
+    titulo: dados.titulo,
+    escopo: dados.escopo,
+    valor: dados.valor,
+    prazoDias: dados.prazoDias,
+    formaPagamento: dados.formaPagamento,
+    status: "rascunho",
+    dataAgendada: dados.dataAgendada,
+    horaAgendada: dados.horaAgendada,
+  });
+  await p.salvarContrato(novo);
+  return novo;
+}
+
+/**
+ * Edita os dados de um contrato ENQUANTO ele ainda está em rascunho.
+ * Como o texto do contrato é gerado a partir destes mesmos campos, ele é
+ * re-renderizado aqui.
+ */
+export async function atualizarContrato(
+  id: string,
+  dados: {
+    titulo: string;
+    escopo: string;
+    valor: number;
+    prazoDias: number;
+    formaPagamento: string;
+  }
+): Promise<Contrato> {
+  const p = await persistencia();
+  const [prestador, contrato] = await Promise.all([
+    p.getPrestador(),
+    p.getContrato(id),
+  ]);
+  if (!contrato) throw new Error("Contrato não encontrado");
+  if (contrato.status !== "rascunho") {
+    throw new Error(
+      "Só é possível editar o contrato enquanto ele está em rascunho."
+    );
+  }
+  const cliente = await p.getCliente(contrato.clienteId);
+
+  const atualizado: Contrato = {
+    ...contrato,
+    titulo: dados.titulo,
+    escopo: dados.escopo,
+    valor: dados.valor,
+    prazoDias: dados.prazoDias,
+    formaPagamento: dados.formaPagamento,
+    textoContrato: renderizarTextoContrato({
+      templateId: contrato.templateId,
+      prestadorNome: prestador.nome,
+      prestadorDoc: prestador.cnpjMei ?? prestador.cpf,
+      clienteNome: contrato.clienteNome,
+      clienteDoc: cliente?.documento,
+      escopo: dados.escopo,
+      valor: dados.valor,
+      prazoDias: dados.prazoDias,
+      formaPagamento: dados.formaPagamento,
+    }),
+    atualizadoEm: new Date().toISOString(),
+  };
+  await p.salvarContrato(atualizado);
+  return atualizado;
+}
+
+export async function enviarParaAssinatura(id: string): Promise<void> {
+  const p = await persistencia();
+  const contrato = await p.getContrato(id);
+  if (!contrato) throw new Error("Contrato não encontrado");
+  await p.salvarContrato({
+    ...contrato,
+    status: "aguardando_assinatura",
+    atualizadoEm: new Date().toISOString(),
+  });
+}
+
+// Cria, muda ou remove a data (e hora) marcada na Agenda para um contrato
+// — pode ser usada em qualquer contrato a qualquer momento.
+export async function atualizarDataAgendada(
+  id: string,
+  dataAgendada: string | undefined,
+  horaAgendada?: string
+): Promise<void> {
+  const p = await persistencia();
+  const contrato = await p.getContrato(id);
+  if (!contrato) throw new Error("Contrato não encontrado");
+  await p.salvarContrato({
+    ...contrato,
+    dataAgendada,
+    horaAgendada: dataAgendada ? horaAgendada : undefined,
+    atualizadoEm: new Date().toISOString(),
+  });
+}
+
+export async function assinarContrato(
+  token: string,
+  dados: { nomeDeclarado: string; documentoDeclarado: string; emailDeclarado: string }
+): Promise<Contrato> {
+  const achado = await localizarContratoPorTokenGlobal(token);
+  if (!achado) throw new Error("Link de assinatura inválido");
+
+  const atualizado: Contrato = {
+    ...achado.contrato,
+    assinatura: {
+      ...dados,
+      ip: "0.0.0.0 (preenchido pelo servidor em produção)",
+      dataHoraISO: new Date().toISOString(),
+      hashDocumento: "sha256:" + gerarId("hash"),
+    },
+    status: "assinado",
+    atualizadoEm: new Date().toISOString(),
+  };
+  await achado.p.salvarContrato(atualizado);
+  return atualizado;
+}
+
+/**
+ * Conclui um contrato assinado e gera a fatura correspondente. Ver
+ * comentário original sobre os dois caminhos (Pix via Asaas x "já
+ * recebi por fora") — comportamento idêntico ao de antes, só que agora a
+ * escrita passa pela Persistencia do backend certo.
+ */
+export async function concluirContrato(
+  id: string,
+  opcoes: { formaRecebimento: "pix_asaas" | "outro"; notaFiscalSolicitada: boolean }
+): Promise<void> {
+  const p = await persistencia();
+  const [prestador, contrato] = await Promise.all([
+    p.getPrestador(),
+    p.getContrato(id),
+  ]);
+  if (!contrato) throw new Error("Contrato não encontrado");
+
+  await p.salvarContrato({
+    ...contrato,
+    status: "concluido",
+    atualizadoEm: new Date().toISOString(),
+  });
+
+  const agora = new Date().toISOString();
+  const numeroNfse = opcoes.notaFiscalSolicitada
+    ? new Date().getFullYear() + "/" + Math.floor(100000 + Math.random() * 899999)
+    : undefined;
+
+  if (opcoes.formaRecebimento === "outro") {
+    await p.salvarFatura({
+      id: gerarId("fat"),
+      prestadorId: prestador.id,
+      contratoId: contrato.id,
+      clienteNome: contrato.clienteNome,
+      valor: contrato.valor,
+      status: "paga",
+      formaRecebimento: "outro",
+      notaFiscalSolicitada: opcoes.notaFiscalSolicitada,
+      numeroNfse,
+      vencimento: agora,
+      emitidaEm: agora,
+      pagaEm: agora,
+    });
+  } else {
+    await p.salvarFatura({
+      id: gerarId("fat"),
+      prestadorId: prestador.id,
+      contratoId: contrato.id,
+      clienteNome: contrato.clienteNome,
+      valor: contrato.valor,
+      status: "pendente",
+      formaRecebimento: "pix_asaas",
+      notaFiscalSolicitada: opcoes.notaFiscalSolicitada,
+      vencimento: new Date(Date.now() + 7 * 86400000).toISOString(),
+      emitidaEm: agora,
+    });
+  }
+}
+
+export async function marcarFaturaComoPaga(id: string): Promise<void> {
+  const p = await persistencia();
+  const fatura = await p.getFatura(id);
+  if (!fatura) throw new Error("Fatura não encontrada");
+  if (fatura.status === "paga") return;
+  await p.salvarFatura({
+    ...fatura,
+    status: "paga",
+    pagaEm: new Date().toISOString(),
+  });
+}
+
+export async function criarProposta(dados: {
+  clienteNome: string;
+  clienteEmail?: string;
+  templateId: string;
+  titulo: string;
+  escopo: string;
+  valor: number;
+  prazoDias: number;
+  formaPagamento: string;
+  dataAgendada?: string;
+  horaAgendada?: string;
+}): Promise<Proposta> {
+  const p = await persistencia();
+  const prestador = await p.getPrestador();
+  const agora = new Date().toISOString();
+  const nova: Proposta = {
+    id: gerarId("prop"),
+    prestadorId: prestador.id,
+    clienteNome: dados.clienteNome,
+    clienteEmail: dados.clienteEmail,
+    categoria: getTemplateById(dados.templateId)?.categoria ?? "consultoria",
+    templateId: dados.templateId,
+    titulo: dados.titulo,
+    escopo: dados.escopo,
+    valor: dados.valor,
+    prazoDias: dados.prazoDias,
+    formaPagamento: dados.formaPagamento,
+    status: "enviada",
+    linkPropostaToken: gerarToken(),
+    dataAgendada: dados.dataAgendada,
+    horaAgendada: dados.horaAgendada,
+    criadoEm: agora,
+    atualizadoEm: agora,
+  };
+  await p.salvarProposta(nova);
+  return nova;
+}
+
+/**
+ * Edita os dados de uma proposta ENQUANTO ela ainda está "enviada".
+ */
+export async function atualizarProposta(
+  id: string,
+  dados: {
+    clienteNome: string;
+    clienteEmail?: string;
+    titulo: string;
+    escopo: string;
+    valor: number;
+    prazoDias: number;
+    formaPagamento: string;
+    dataAgendada?: string;
+    horaAgendada?: string;
+  }
+): Promise<Proposta> {
+  const p = await persistencia();
+  const proposta = await p.getProposta(id);
+  if (!proposta) throw new Error("Proposta não encontrada");
+  if (proposta.status !== "enviada") {
+    throw new Error(
+      "Só é possível editar uma proposta que ainda não foi respondida."
+    );
+  }
+
+  const atualizada: Proposta = {
+    ...proposta,
+    clienteNome: dados.clienteNome,
+    clienteEmail: dados.clienteEmail,
+    titulo: dados.titulo,
+    escopo: dados.escopo,
+    valor: dados.valor,
+    prazoDias: dados.prazoDias,
+    formaPagamento: dados.formaPagamento,
+    dataAgendada: dados.dataAgendada,
+    horaAgendada: dados.dataAgendada ? dados.horaAgendada : undefined,
+    atualizadoEm: new Date().toISOString(),
+  };
+  await p.salvarProposta(atualizada);
+  return atualizada;
+}
+
+/**
+ * Aplica um novo status a uma proposta cuidando dos efeitos colaterais:
+ * ao virar "aceita", garante que existe um Cliente cadastrado e cria o
+ * compromisso avulso na Agenda (se havia data combinada); ao SAIR de
+ * "aceita", remove esse mesmo compromisso avulso. Escrita uma única vez,
+ * contra a interface Persistencia — funciona igual nos dois backends.
+ * Recebe a Persistencia já resolvida (o chamador decide se veio do
+ * cookie do workspace atual ou de uma busca por token entre workspaces).
+ */
+async function aplicarStatusProposta(
+  p: Persistencia,
+  proposta: Proposta,
+  novoStatus: StatusProposta
+): Promise<Proposta> {
+  if (novoStatus === "aceita") {
+    let cliente = proposta.clienteId
+      ? await p.getCliente(proposta.clienteId)
+      : undefined;
+
+    if (!cliente) {
+      const todos = await p.listClientes();
+      cliente = todos.find(
+        (c) => c.nome.toLowerCase() === proposta.clienteNome.toLowerCase()
+      );
+    }
+
+    if (!cliente) {
+      const prestador = await p.getPrestador();
+      cliente = {
+        id: gerarId("cli"),
+        prestadorId: prestador.id,
+        nome: proposta.clienteNome,
+        documento: "—",
+        email: proposta.clienteEmail ?? "—",
+        criadoEm: new Date().toISOString(),
+      };
+      await p.salvarCliente(cliente);
+    }
+
+    const compromissosAtuais = await p.listCompromissos();
+    const jaTemCompromisso = compromissosAtuais.some(
+      (c) => c.propostaId === proposta.id
+    );
+    if (proposta.dataAgendada && !jaTemCompromisso) {
+      const prestador = await p.getPrestador();
+      const agora = new Date().toISOString();
+      await p.salvarCompromisso({
+        id: gerarId("comp"),
+        prestadorId: prestador.id,
+        titulo: proposta.titulo,
+        data: proposta.dataAgendada,
+        hora: proposta.horaAgendada,
+        clienteId: cliente.id,
+        clienteNome: cliente.nome,
+        clienteTelefone: cliente.telefone,
+        observacoes: "Combinado a partir de um orçamento aceito.",
+        propostaId: proposta.id,
+        criadoEm: agora,
+        atualizadoEm: agora,
+      });
+    }
+
+    const atualizada: Proposta = {
+      ...proposta,
+      clienteId: cliente.id,
+      status: novoStatus,
+      atualizadoEm: new Date().toISOString(),
+    };
+    await p.salvarProposta(atualizada);
+    return atualizada;
+  }
+
+  const compromissosAtuais = await p.listCompromissos();
+  const existente = compromissosAtuais.find((c) => c.propostaId === proposta.id);
+  if (existente) await p.excluirCompromisso(existente.id);
+
+  const atualizada: Proposta = {
+    ...proposta,
+    status: novoStatus,
+    atualizadoEm: new Date().toISOString(),
+  };
+  await p.salvarProposta(atualizada);
+  return atualizada;
+}
+
+// Cliente aceita a proposta pelo link público — busca entre TODOS os
+// workspaces (ver localizarPropostaPorTokenGlobal), já que quem abre o
+// link não tem cookie de workspace nenhum.
+export async function aceitarProposta(token: string): Promise<Proposta> {
+  const achado = await localizarPropostaPorTokenGlobal(token);
+  if (!achado) throw new Error("Link de proposta inválido");
+  if (achado.proposta.status !== "enviada") {
+    throw new Error("Esta proposta já foi respondida.");
+  }
+  return aplicarStatusProposta(achado.p, achado.proposta, "aceita");
+}
+
+export async function recusarProposta(token: string): Promise<Proposta> {
+  const achado = await localizarPropostaPorTokenGlobal(token);
+  if (!achado) throw new Error("Link de proposta inválido");
+  if (achado.proposta.status !== "enviada") {
+    throw new Error("Esta proposta já foi respondida.");
+  }
+  return aplicarStatusProposta(achado.p, achado.proposta, "recusada");
+}
+
+/**
+ * Gera o contrato a partir de uma proposta já aceita, usando os MESMOS
+ * dados da proposta. Disparada manualmente pelo prestador — dentro do
+ * app, com cookie de workspace (ou modo memória).
+ */
+export async function gerarContratoDaProposta(
+  propostaId: string
+): Promise<Contrato> {
+  const p = await persistencia();
+  const [prestador, proposta] = await Promise.all([
+    p.getPrestador(),
+    p.getProposta(propostaId),
+  ]);
+  if (!proposta) throw new Error("Proposta não encontrada");
+  if (proposta.status !== "aceita") {
+    throw new Error("Só é possível gerar contrato de uma proposta aceita.");
+  }
+
+  if (proposta.contratoGeradoId) {
+    const existente = await p.getContrato(proposta.contratoGeradoId);
+    if (existente) return existente;
+  }
+
+  const cliente = proposta.clienteId
+    ? await p.getCliente(proposta.clienteId)
+    : undefined;
+  if (!cliente) throw new Error("Cliente da proposta não encontrado");
+
+  const contrato = montarContrato({
+    id: gerarId("ctr"),
+    prestadorId: prestador.id,
+    prestadorNome: prestador.nome,
+    prestadorDoc: prestador.cnpjMei ?? prestador.cpf,
+    clienteId: cliente.id,
+    clienteNome: cliente.nome,
+    clienteDoc: cliente.documento,
+    templateId: proposta.templateId,
+    titulo: proposta.titulo,
+    escopo: proposta.escopo,
+    valor: proposta.valor,
+    prazoDias: proposta.prazoDias,
+    formaPagamento: proposta.formaPagamento,
+    status: "rascunho",
+    dataAgendada: proposta.dataAgendada,
+    horaAgendada: proposta.horaAgendada,
+  });
+  await p.salvarContrato(contrato);
+
+  await p.salvarProposta({
+    ...proposta,
+    contratoGeradoId: contrato.id,
+    atualizadoEm: new Date().toISOString(),
+  });
+
+  // Remove o compromisso avulso criado na hora da aceitação (se existia)
+  // — a data agora mora no contrato, que já aparece na Agenda sozinho.
+  const compromissosAtuais = await p.listCompromissos();
+  const existenteCompromisso = compromissosAtuais.find(
+    (c) => c.propostaId === proposta.id
+  );
+  if (existenteCompromisso) await p.excluirCompromisso(existenteCompromisso.id);
+
+  return contrato;
+}
+
+/**
+ * Altera manualmente o status de uma proposta — a única trava é não
+ * permitir mexer depois que já existe um contrato gerado a partir dela.
+ */
+export async function definirStatusManualProposta(
+  id: string,
+  novoStatus: "aceita" | "recusada"
+): Promise<Proposta> {
+  const p = await persistencia();
+  const proposta = await p.getProposta(id);
+  if (!proposta) throw new Error("Proposta não encontrada");
+  if (proposta.contratoGeradoId) {
+    throw new Error(
+      "Não é possível alterar: já existe um contrato gerado a partir desta proposta."
+    );
+  }
+  if (proposta.status === novoStatus) return proposta;
+  return aplicarStatusProposta(p, proposta, novoStatus);
+}

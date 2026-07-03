@@ -1,0 +1,18 @@
+{
+  "name": "Freela Contratos",
+  "short_name": "Freela Contratos",
+  "description": "Contratos, assinatura eletrônica, nota fiscal e cobrança Pix para freelancers e MEIs.",
+  "start_url": "/painel",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#047857",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
