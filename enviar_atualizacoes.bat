@@ -40,10 +40,25 @@ if errorlevel 1 (
 )
 
 git push -u origin main
+if errorlevel 1 (
+  echo.
+  echo ============================================================
+  echo O envio para o GitHub FALHOU. Motivos mais comuns:
+  echo  - Uma janela do navegador pode ter aberto pedindo para you
+  echo    fazer login/autorizar o Git a acessar sua conta do GitHub
+  echo    - procure essa janela (as vezes abre atras) e conclua o login.
+  echo  - Sem essa autorizacao, o Git nao tem permissao para enviar.
+  echo Depois de resolver, rode este arquivo de novo.
+  echo ============================================================
+  pause
+  exit /b 1
+)
 
 echo.
 echo ============================================================
-echo Enviado! Se este repositorio ja estiver conectado a um projeto
-echo na Vercel, o novo deploy comeca sozinho em instantes.
+echo Enviado de verdade! Confirme em:
+echo https://github.com/rruiadv-dotcom/mvp-freelancer
+echo Se este repositorio ja estiver conectado a um projeto na
+echo Vercel, o novo deploy comeca sozinho em instantes.
 echo ============================================================
 pause
