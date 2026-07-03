@@ -44,9 +44,10 @@ if errorlevel 1 (
   echo.
   echo ============================================================
   echo O envio para o GitHub FALHOU. Motivos mais comuns:
-  echo  - Uma janela do navegador pode ter aberto pedindo para you
-  echo    fazer login/autorizar o Git a acessar sua conta do GitHub
-  echo    - procure essa janela (as vezes abre atras) e conclua o login.
+  echo  - Uma janela do navegador ou do Windows pode ter aberto
+  echo    pedindo para voce fazer login ou autorizar o Git a
+  echo    acessar sua conta do GitHub. Procure essa janela -
+  echo    as vezes ela abre atras das outras - e conclua o login.
   echo  - Sem essa autorizacao, o Git nao tem permissao para enviar.
   echo Depois de resolver, rode este arquivo de novo.
   echo ============================================================
