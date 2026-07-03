@@ -25,6 +25,14 @@ if errorlevel 1 (
   git config --global user.name "Rodrigo Rui"
 )
 
+for /f "delims=" %%U in ('git remote get-url origin 2^>nul') do set REMOTE_URL=%%U
+echo %REMOTE_URL% | findstr /c:"github.com/rruiadv-dotcom/mvp-freelancer" >nul
+if errorlevel 1 (
+  echo Corrigindo o endereco do repositorio remoto...
+  git remote remove origin >nul 2>nul
+  git remote add origin https://github.com/rruiadv-dotcom/mvp-freelancer.git
+)
+
 echo === Enviando as mudancas ===
 git add -A
 
