@@ -34,6 +34,18 @@ export default async function ReciboFaturaPage({
   const numeroRecibo = fatura.id.replace(/^fat_/, "").toUpperCase();
   const documentoCliente = cliente?.documento && cliente.documento !== "—" ? cliente.documento : undefined;
 
+  // Dados do prestador nem sempre estão preenchidos (workspace novo, ver
+  // /configuracoes) — cada linha abaixo só aparece se tiver conteúdo, pra
+  // nunca deixar pontuação solta (ex.: "CPF: ", "/,") no recibo.
+  const documentoPrestador = prestador.cnpjMei || prestador.cpf || "";
+  const rotuloDocumentoPrestador = prestador.cnpjMei ? "CNPJ" : "CPF";
+  const localidadePrestador = [prestador.cidade, prestador.uf]
+    .filter(Boolean)
+    .join("/");
+  const localidadeETelefone = [localidadePrestador, prestador.telefone]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div>
       <div className="mb-4 flex items-center justify-between print:hidden">
@@ -52,12 +64,14 @@ export default async function ReciboFaturaPage({
         <div className="flex items-start justify-between border-b border-neutral-200 pb-4">
           <div>
             <p className="text-lg font-semibold text-neutral-900">{prestador.nome}</p>
-            <p className="text-xs text-neutral-500">
-              {prestador.cnpjMei ? `CNPJ: ${prestador.cnpjMei}` : `CPF: ${prestador.cpf}`}
-            </p>
-            <p className="text-xs text-neutral-500">
-              {prestador.cidade}/{prestador.uf} · {prestador.telefone}
-            </p>
+            {documentoPrestador && (
+              <p className="text-xs text-neutral-500">
+                {rotuloDocumentoPrestador}: {documentoPrestador}
+              </p>
+            )}
+            {localidadeETelefone && (
+              <p className="text-xs text-neutral-500">{localidadeETelefone}</p>
+            )}
           </div>
           <div className="text-right">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
@@ -111,13 +125,14 @@ export default async function ReciboFaturaPage({
           <p className="mx-auto w-64 border-t border-neutral-400 pt-2 text-sm text-neutral-800">
             {prestador.nome}
           </p>
-          <p className="text-xs text-neutral-500">
-            {prestador.cnpjMei ? prestador.cnpjMei : prestador.cpf}
-          </p>
+          {documentoPrestador && (
+            <p className="text-xs text-neutral-500">{documentoPrestador}</p>
+          )}
         </div>
 
         <p className="mt-8 text-center text-xs text-neutral-400">
-          {prestador.cidade}/{prestador.uf}, {dataPagamento}.
+          {localidadePrestador ? `${localidadePrestador}, ` : ""}
+          {dataPagamento}.
         </p>
       </div>
     </div>

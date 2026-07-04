@@ -149,6 +149,7 @@ function montarContrato(params: {
 // ---------------------------------------------------------------------
 interface Persistencia {
   getPrestador(): Promise<Prestador>;
+  salvarPrestador(p: Prestador): Promise<void>;
   listClientes(): Promise<Cliente[]>;
   getCliente(id: string): Promise<Cliente | undefined>;
   salvarCliente(c: Cliente): Promise<void>;
@@ -505,6 +506,11 @@ const persistenciaMemoria: Persistencia = {
   async getPrestador() {
     return PRESTADOR_DEMO;
   },
+  async salvarPrestador(p) {
+    // PRESTADOR_DEMO é o único "workspace" no modo memória — atualiza os
+    // campos in-place pra manter a mesma referência usada nos dados seed.
+    Object.assign(PRESTADOR_DEMO, p);
+  },
   async listClientes() {
     return memoria.clientes;
   },
@@ -582,6 +588,14 @@ function criarPersistenciaFirestore(tenantId: string): Persistencia {
         );
       }
       return snap.data() as Prestador;
+    },
+    async salvarPrestador(p) {
+      // Sobrescreve o documento inteiro (não merge) — atualizarPrestador()
+      // já monta o objeto Prestador completo a partir do atual antes de
+      // chamar isto, então um .set() simples evita o problema de
+      // ignoreUndefinedProperties (ver lib/firebaseAdmin.ts) fazer um
+      // merge silenciosamente não apagar um campo que o usuário limpou.
+      await base.set(p);
     },
     async listClientes() {
       const snap = await base.collection("clientes").get();
@@ -742,6 +756,36 @@ async function localizarPropostaPorTokenGlobal(
 export async function getPrestadorAtual(): Promise<Prestador> {
   const p = await persistencia();
   return p.getPrestador();
+}
+
+// Atualiza os dados cadastrais do prestador atual (ver formulário em
+// app/(app)/configuracoes). Sem isso, um workspace novo criado via
+// /entrar nunca tinha como preencher CPF/CNPJ/cidade/UF — e esses campos
+// vazios vazavam pro texto do contrato e do recibo (ver
+// lib/renderContract.ts e app/(app)/faturas/[id]/recibo/page.tsx).
+export async function atualizarPrestador(dados: {
+  nome: string;
+  cpf: string;
+  cnpjMei: string;
+  email: string;
+  telefone: string;
+  cidade: string;
+  uf: string;
+}): Promise<Prestador> {
+  const p = await persistencia();
+  const atual = await p.getPrestador();
+  const atualizado: Prestador = {
+    ...atual,
+    nome: dados.nome.trim() || atual.nome,
+    cpf: dados.cpf.trim(),
+    cnpjMei: dados.cnpjMei.trim() || undefined,
+    email: dados.email.trim(),
+    telefone: dados.telefone.trim(),
+    cidade: dados.cidade.trim(),
+    uf: dados.uf.trim().toUpperCase().slice(0, 2),
+  };
+  await p.salvarPrestador(atualizado);
+  return atualizado;
 }
 
 export async function listContratos(): Promise<Contrato[]> {

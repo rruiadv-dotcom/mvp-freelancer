@@ -9,10 +9,15 @@ import { CategoriaServico } from "./types";
  * antes de qualquer contrato real ser gerado para um usuário.
  *
  * Placeholders disponíveis (substituídos em lib/renderContract.ts):
- *   {{prestador_nome}}   {{prestador_doc}}
- *   {{cliente_nome}}     {{cliente_doc}}
+ *   {{prestador_nome}}   {{prestador_doc_clausula}}
+ *   {{cliente_nome}}     {{cliente_doc_clausula}}
  *   {{escopo}}           {{valor}}          {{valor_extenso}}
  *   {{prazo_dias}}       {{forma_pagamento}} {{data_hoje}}
+ *
+ * *_doc_clausula já vem com ", portador(a) do documento X" incluso (ou
+ * string vazia se o documento não foi informado) — não colocar vírgula
+ * ou "portador(a)" direto no corpo do template, senão duplica ou fica
+ * com pontuação solta quando o campo estiver vazio.
  */
 
 export interface ContractTemplate {
@@ -54,8 +59,8 @@ Provisória 2.200-2/2001.
 function cabecalho(objetoResumo: string) {
   return `CONTRATO DE PRESTAÇÃO DE SERVIÇOS — ${objetoResumo.toUpperCase()}
 
-CONTRATANTE: {{cliente_nome}}, portador(a) do documento {{cliente_doc}}.
-PRESTADOR(A): {{prestador_nome}}, portador(a) do documento {{prestador_doc}}.
+CONTRATANTE: {{cliente_nome}}{{cliente_doc_clausula}}.
+PRESTADOR(A): {{prestador_nome}}{{prestador_doc_clausula}}.
 
 CLÁUSULA 1ª — OBJETO
 O presente contrato tem como objeto a prestação, pelo PRESTADOR ao
