@@ -31,6 +31,22 @@ export async function criarContratoAction(formData: FormData) {
   const dataAgendada = String(formData.get("dataAgendada") ?? "").trim();
   const horaAgendada = String(formData.get("horaAgendada") ?? "").trim();
 
+  // Respostas do questionário de personalização (ver
+  // components/QuestionarioPersonalizacao.tsx e
+  // lib/questionarioContrato.ts) — chegam serializadas em JSON num campo
+  // escondido do formulário, já que são dinâmicas conforme a categoria.
+  let respostasQuestionario: Record<string, string> | undefined;
+  const respostasJson = String(formData.get("respostasQuestionarioJson") ?? "");
+  if (respostasJson) {
+    try {
+      const parsed = JSON.parse(respostasJson);
+      if (parsed && typeof parsed === "object") respostasQuestionario = parsed;
+    } catch {
+      // JSON inválido não deve travar a criação do contrato — só ignora
+      // as respostas extras nesse caso.
+    }
+  }
+
   const contrato = await criarContrato({
     clienteId,
     templateId: String(formData.get("templateId")),
@@ -41,6 +57,7 @@ export async function criarContratoAction(formData: FormData) {
     formaPagamento: String(formData.get("formaPagamento")),
     dataAgendada: dataAgendada || undefined,
     horaAgendada: dataAgendada ? horaAgendada || undefined : undefined,
+    respostasQuestionario,
   });
 
   revalidatePath("/contratos");

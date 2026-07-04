@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { QuestionarioPersonalizacao } from "@/components/QuestionarioPersonalizacao";
 import { Contrato } from "@/lib/types";
 import { atualizarContratoAction } from "./actions";
 
@@ -19,6 +20,9 @@ export function EditarContrato({ contrato }: { contrato: Contrato }) {
   const [valor, setValor] = useState(String(contrato.valor));
   const [prazoDias, setPrazoDias] = useState(String(contrato.prazoDias));
   const [formaPagamento, setFormaPagamento] = useState(contrato.formaPagamento);
+  const [respostasQuestionario, setRespostasQuestionario] = useState<Record<string, string>>(
+    contrato.respostasQuestionario ?? {}
+  );
 
   function salvar() {
     setErro(null);
@@ -30,6 +34,7 @@ export function EditarContrato({ contrato }: { contrato: Contrato }) {
           valor: Number(valor) || 0,
           prazoDias: Number(prazoDias) || 0,
           formaPagamento: formaPagamento.trim(),
+          respostasQuestionario,
         });
         setEditando(false);
         router.refresh();
@@ -115,6 +120,14 @@ export function EditarContrato({ contrato }: { contrato: Contrato }) {
           className="mt-1 w-full rounded-md border border-neutral-300 px-2.5 py-1.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
         />
       </div>
+
+      <QuestionarioPersonalizacao
+        categoria={contrato.categoria}
+        respostas={respostasQuestionario}
+        onChange={(chave, valor) =>
+          setRespostasQuestionario((atual) => ({ ...atual, [chave]: valor }))
+        }
+      />
 
       {erro && <p className="text-sm text-red-600">{erro}</p>}
 

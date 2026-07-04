@@ -10,6 +10,10 @@ export interface DadosRenderContrato {
   valor: number;
   prazoDias: number;
   formaPagamento: string;
+  // Texto já montado (ver montarDetalhesTexto em lib/questionarioContrato.ts)
+  // com as respostas do questionário de personalização — uma linha por
+  // pergunta respondida. Vazio/undefined se nada foi respondido.
+  detalhesTexto?: string;
 }
 
 const UNIDADES = [
@@ -175,6 +179,16 @@ function clausulaDocumento(doc: string | undefined): string {
   return `, portador(a) do documento ${limpo}`;
 }
 
+// Monta o bloco "Detalhamento adicional do serviço" a partir do texto já
+// preparado por montarDetalhesTexto() (lib/questionarioContrato.ts) — ou
+// string vazia se nada foi respondido, caso em que {{detalhes_bloco}} some
+// do contrato sem deixar título/seção órfã.
+function montarBlocoDetalhes(detalhesTexto: string | undefined): string {
+  const limpo = (detalhesTexto ?? "").trim();
+  if (!limpo) return "";
+  return `\nDetalhamento adicional do serviço, conforme respostas do prestador no momento da contratação:\n${limpo}\n`;
+}
+
 export function renderContractText(dados: DadosRenderContrato): string {
   const template = getTemplateById(dados.templateId);
   if (!template) {
@@ -200,5 +214,6 @@ export function renderContractText(dados: DadosRenderContrato): string {
     .replaceAll("{{valor_extenso}}", valorPorExtensoSimples(dados.valor))
     .replaceAll("{{prazo_dias}}", String(dados.prazoDias))
     .replaceAll("{{forma_pagamento}}", dados.formaPagamento)
+    .replaceAll("{{detalhes_bloco}}", montarBlocoDetalhes(dados.detalhesTexto))
     .replaceAll("{{data_hoje}}", dataHoje);
 }

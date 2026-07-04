@@ -13,11 +13,16 @@ import { CategoriaServico } from "./types";
  *   {{cliente_nome}}     {{cliente_doc_clausula}}
  *   {{escopo}}           {{valor}}          {{valor_extenso}}
  *   {{prazo_dias}}       {{forma_pagamento}} {{data_hoje}}
+ *   {{detalhes_bloco}}
  *
  * *_doc_clausula já vem com ", portador(a) do documento X" incluso (ou
  * string vazia se o documento não foi informado) — não colocar vírgula
  * ou "portador(a)" direto no corpo do template, senão duplica ou fica
  * com pontuação solta quando o campo estiver vazio.
+ *
+ * {{detalhes_bloco}} vem do questionário de personalização (ver
+ * lib/questionarioContrato.ts) — some sozinho (fica só uma linha em
+ * branco) quando o prestador não respondeu nenhuma pergunta extra.
  */
 
 export interface ContractTemplate {
@@ -65,7 +70,7 @@ PRESTADOR(A): {{prestador_nome}}{{prestador_doc_clausula}}.
 CLÁUSULA 1ª — OBJETO
 O presente contrato tem como objeto a prestação, pelo PRESTADOR ao
 CONTRATANTE, do seguinte serviço: {{escopo}}
-
+{{detalhes_bloco}}
 CLÁUSULA 2ª — PRAZO
 O serviço descrito na Cláusula 1ª será executado no prazo de {{prazo_dias}}
 dias corridos, contados a partir da assinatura deste contrato.

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { PWARegister } from "@/components/PWARegister";
 
 // Observação: usamos a stack de fontes do sistema (ver globals.css) em vez
 // de next/font/google. Isso evita depender de acesso à rede do Google
@@ -31,6 +32,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className="h-full antialiased">
       <body className="min-h-full flex flex-col bg-white text-neutral-900">
+        <PWARegister />
         {children}
       </body>
     </html>

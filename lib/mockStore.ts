@@ -13,6 +13,7 @@ import {
 } from "./types";
 import { renderContractText } from "./renderContract";
 import { getTemplateById } from "./contractTemplates";
+import { montarDetalhesTexto } from "./questionarioContrato";
 import { getDb, firebaseConfigurado } from "./firebaseAdmin";
 import { getTenantId, TENANT_DEMO_ID } from "./tenant";
 
@@ -71,7 +72,9 @@ function renderizarTextoContrato(params: {
   valor: number;
   prazoDias: number;
   formaPagamento: string;
+  respostasQuestionario?: Record<string, string>;
 }): string {
+  const categoria = getTemplateById(params.templateId)?.categoria ?? "consultoria";
   return renderContractText({
     templateId: params.templateId,
     prestadorNome: params.prestadorNome,
@@ -82,6 +85,7 @@ function renderizarTextoContrato(params: {
     valor: params.valor,
     prazoDias: params.prazoDias,
     formaPagamento: params.formaPagamento,
+    detalhesTexto: montarDetalhesTexto(categoria, params.respostasQuestionario),
   });
 }
 
@@ -107,6 +111,7 @@ function montarContrato(params: {
   dataAgendada?: string;
   horaAgendada?: string;
   criadoEmOverride?: string;
+  respostasQuestionario?: Record<string, string>;
 }): Contrato {
   const agora = params.criadoEmOverride ?? new Date().toISOString();
   return {
@@ -132,7 +137,9 @@ function montarContrato(params: {
       valor: params.valor,
       prazoDias: params.prazoDias,
       formaPagamento: params.formaPagamento,
+      respostasQuestionario: params.respostasQuestionario,
     }),
+    respostasQuestionario: params.respostasQuestionario,
     linkAssinaturaToken: gerarToken(),
     dataAgendada: params.dataAgendada,
     horaAgendada: params.horaAgendada,
@@ -1055,6 +1062,7 @@ export async function criarContrato(dados: {
   formaPagamento: string;
   dataAgendada?: string;
   horaAgendada?: string;
+  respostasQuestionario?: Record<string, string>;
 }): Promise<Contrato> {
   const p = await persistencia();
   const [prestador, cliente] = await Promise.all([
@@ -1080,6 +1088,7 @@ export async function criarContrato(dados: {
     status: "rascunho",
     dataAgendada: dados.dataAgendada,
     horaAgendada: dados.horaAgendada,
+    respostasQuestionario: dados.respostasQuestionario,
   });
   await p.salvarContrato(novo);
   return novo;
@@ -1098,6 +1107,7 @@ export async function atualizarContrato(
     valor: number;
     prazoDias: number;
     formaPagamento: string;
+    respostasQuestionario?: Record<string, string>;
   }
 ): Promise<Contrato> {
   const p = await persistencia();
@@ -1112,6 +1122,10 @@ export async function atualizarContrato(
     );
   }
   const cliente = await p.getCliente(contrato.clienteId);
+  // Mantém as respostas anteriores se esta chamada não mandar nenhuma
+  // (ex.: uma edição futura que só mexe em outros campos).
+  const respostasQuestionario =
+    dados.respostasQuestionario ?? contrato.respostasQuestionario;
 
   const atualizado: Contrato = {
     ...contrato,
@@ -1120,6 +1134,7 @@ export async function atualizarContrato(
     valor: dados.valor,
     prazoDias: dados.prazoDias,
     formaPagamento: dados.formaPagamento,
+    respostasQuestionario,
     textoContrato: renderizarTextoContrato({
       templateId: contrato.templateId,
       prestadorNome: prestador.nome,
@@ -1130,6 +1145,7 @@ export async function atualizarContrato(
       valor: dados.valor,
       prazoDias: dados.prazoDias,
       formaPagamento: dados.formaPagamento,
+      respostasQuestionario,
     }),
     atualizadoEm: new Date().toISOString(),
   };

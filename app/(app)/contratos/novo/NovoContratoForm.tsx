@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SeletorHora } from "@/components/SeletorHora";
+import { QuestionarioPersonalizacao } from "@/components/QuestionarioPersonalizacao";
 import { ContractTemplate } from "@/lib/contractTemplates";
 import { Cliente } from "@/lib/types";
 import { criarContratoAction } from "./actions";
@@ -32,6 +33,7 @@ export function NovoContratoForm({
     clienteIdInicial ?? clientes[0]?.id ?? "__novo__"
   );
   const [horaAgendada, setHoraAgendada] = useState(horaAgendadaInicial ?? "");
+  const [respostasQuestionario, setRespostasQuestionario] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
 
   const templateSelecionado = templates.find((t) => t.id === templateId);
@@ -149,6 +151,21 @@ export function NovoContratoForm({
             className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
           />
         </div>
+
+        {templateSelecionado && (
+          <QuestionarioPersonalizacao
+            categoria={templateSelecionado.categoria}
+            respostas={respostasQuestionario}
+            onChange={(chave, valor) =>
+              setRespostasQuestionario((atual) => ({ ...atual, [chave]: valor }))
+            }
+          />
+        )}
+        <input
+          type="hidden"
+          name="respostasQuestionarioJson"
+          value={JSON.stringify(respostasQuestionario)}
+        />
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>

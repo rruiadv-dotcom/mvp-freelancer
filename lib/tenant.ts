@@ -7,8 +7,9 @@ import { cookies } from "next/headers";
  * Cada pessoa que testa o app tem um workspace isolado (próprios
  * clientes, contratos, faturas etc.), identificado por um cookie
  * httpOnly gravado no navegador dela. Não existe login/senha ainda —
- * quem quiser testar entra em /entrar com um "código de convite"
- * (INVITE_CODES no .env) e ganha um workspace novo e vazio.
+ * quem quiser testar entra em /entrar com um convite nomeado e de uso
+ * único (ver lib/convites.ts e /admin, onde esses convites são gerados)
+ * e ganha um workspace novo e vazio.
  *
  * Isso só importa de verdade quando o Firestore está configurado (ver
  * lib/firebaseAdmin.ts). Sem Firestore configurado, lib/mockStore.ts
@@ -52,21 +53,4 @@ export async function sairDoWorkspace(): Promise<void> {
 
 export function gerarTenantId(): string {
   return "t_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-}
-
-/**
- * Valida um código de convite contra a variável de ambiente INVITE_CODES
- * (um ou mais códigos separados por vírgula). Se a variável não estiver
- * configurada, nenhum código é aceito (fecha por padrão, em vez de abrir
- * cadastro livre por engano).
- */
-export function codigoConviteValido(codigoDigitado: string): boolean {
-  const codigos = (process.env.INVITE_CODES ?? "")
-    .split(",")
-    .map((c) => c.trim())
-    .filter(Boolean);
-  if (codigos.length === 0) return false;
-  const digitado = codigoDigitado.trim().toLowerCase();
-  if (!digitado) return false;
-  return codigos.some((c) => c.toLowerCase() === digitado);
 }

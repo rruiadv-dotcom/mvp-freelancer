@@ -9,9 +9,9 @@ import { entrarComConviteAction } from "./actions";
 export default async function EntrarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string }>;
+  searchParams: Promise<{ erro?: string; codigo?: string }>;
 }) {
-  const { erro } = await searchParams;
+  const { erro, codigo } = await searchParams;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
@@ -35,6 +35,17 @@ export default async function EntrarPage({
             Código inválido. Confira e tente de novo.
           </p>
         )}
+        {erro === "codigo_usado" && (
+          <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+            Este convite já foi utilizado — cada convite serve pra criar
+            só um workspace. Peça um novo convite.
+          </p>
+        )}
+        {erro === "codigo_revogado" && (
+          <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+            Este convite foi revogado. Peça um novo convite.
+          </p>
+        )}
         {erro === "sem_firestore" && (
           <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
             Este ambiente ainda não tem o Firestore configurado
@@ -53,7 +64,8 @@ export default async function EntrarPage({
               type="text"
               name="codigo"
               autoFocus
-              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              defaultValue={codigo ?? ""}
+              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm uppercase focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
             />
           </div>
           <button

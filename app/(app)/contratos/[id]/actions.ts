@@ -40,6 +40,7 @@ export async function atualizarContratoAction(
     valor: number;
     prazoDias: number;
     formaPagamento: string;
+    respostasQuestionario?: Record<string, string>;
   }
 ) {
   await atualizarContrato(id, dados);

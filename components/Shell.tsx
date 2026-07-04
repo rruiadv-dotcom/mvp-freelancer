@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Prestador } from "@/lib/types";
+import { InstallAppButton } from "./InstallAppButton";
 
 const NAV = [
   { href: "/painel", label: "Painel", icon: "🏠" },
@@ -56,6 +57,9 @@ export function Shell({
             );
           })}
         </nav>
+        <div className="px-2 pb-2 md:px-4 md:pb-3">
+          <InstallAppButton />
+        </div>
         <div className="hidden md:block border-t border-neutral-200 px-4 py-3">
           <p className="truncate text-sm font-medium text-neutral-900">
             {prestador.nome}

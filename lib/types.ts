@@ -73,6 +73,11 @@ export interface Contrato {
   formaPagamento: string;
   status: StatusContrato;
   textoContrato: string; // contrato já renderizado a partir do template
+  // Respostas do questionário de personalização (ver
+  // lib/questionarioContrato.ts) — perguntas específicas da categoria do
+  // serviço, cujas respostas viram um bloco de "detalhamento adicional"
+  // no texto do contrato, em vez de depender só do campo livre "escopo".
+  respostasQuestionario?: Record<string, string>;
   linkAssinaturaToken: string;
   assinatura?: AssinaturaEletronica;
   // Data (ISO, só a parte da data) em que o serviço foi combinado para
@@ -156,6 +161,20 @@ export interface ItemAgenda {
   observacoes?: string;
   valor?: number;
   statusContrato?: StatusContrato;
+}
+
+// Convite rastreável pra criar um workspace novo (ver lib/convites.ts e
+// /admin). Cada convite é nomeado e de uso único — ao contrário do antigo
+// esquema de "um código estático compartilhado por todo mundo"
+// (INVITE_CODES), agora dá pra ver quem usou cada um, quando, e revogar
+// antes do uso se precisar.
+export interface Convite {
+  id: string; // também é o código que a pessoa digita em /entrar
+  nomeConvidado: string;
+  criadoEm: string;
+  usadoEm?: string;
+  tenantId?: string; // preenchido no primeiro (e único) uso
+  revogado: boolean;
 }
 
 export interface Proposta {
