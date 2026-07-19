@@ -5,7 +5,25 @@
 export type PeriodoAgenda = "hoje" | "amanha" | "semana" | "depois" | "atrasado";
 
 function hojeISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  // "Hoje" nos componentes LOCAIS — toISOString() é UTC, e entre 21h e
+  // meia-noite no fuso do Brasil o dia em UTC já virou (o painel
+  // classificava compromissos de hoje como "amanhã"/"atrasado").
+  return chaveDataLocal(new Date());
+}
+
+// Data local (YYYY-MM-DD) N dias a partir de hoje — compartilhada pelos
+// formulários que antes duplicavam esta lógica (com o bug do UTC).
+export function dataLocalDaquiA(dias: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  return chaveDataLocal(d);
+}
+
+// Dias entre hoje (local) e uma data "YYYY-MM-DD" — nunca negativo.
+export function diasEntreHojeE(dataISO: string): number {
+  const hoje = new Date(hojeISO() + "T00:00:00");
+  const alvo = new Date(dataISO + "T00:00:00");
+  return Math.max(0, Math.round((alvo.getTime() - hoje.getTime()) / 86400000));
 }
 
 function diffDias(dataISO: string): number {

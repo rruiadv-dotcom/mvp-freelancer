@@ -20,22 +20,33 @@ export function AgendamentoContrato({
 }) {
   const [isPending, startTransition] = useTransition();
   const [editando, setEditando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const [valor, setValor] = useState(dataAgendada ?? "");
   const [hora, setHora] = useState(horaAgendada ?? "");
 
   function salvar() {
+    setErro(null);
     startTransition(async () => {
-      await atualizarDataAgendadaAction(contratoId, valor || undefined, hora || undefined);
-      setEditando(false);
+      try {
+        await atualizarDataAgendadaAction(contratoId, valor || undefined, hora || undefined);
+        setEditando(false);
+      } catch {
+        setErro("Não foi possível salvar a data. Tente de novo.");
+      }
     });
   }
 
   function remover() {
+    setErro(null);
     startTransition(async () => {
-      await atualizarDataAgendadaAction(contratoId, undefined);
-      setValor("");
-      setHora("");
-      setEditando(false);
+      try {
+        await atualizarDataAgendadaAction(contratoId, undefined);
+        setValor("");
+        setHora("");
+        setEditando(false);
+      } catch {
+        setErro("Não foi possível remover a data. Tente de novo.");
+      }
     });
   }
 
@@ -44,6 +55,7 @@ export function AgendamentoContrato({
       <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
         Data na agenda
       </p>
+      {erro && <p className="mt-1 text-xs text-red-600">{erro}</p>}
 
       {!editando ? (
         <div className="mt-2">

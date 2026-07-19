@@ -16,6 +16,7 @@ import { atualizarCompromissoAction, excluirCompromissoAction } from "./actions"
 export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
   const [isPending, startTransition] = useTransition();
   const [editando, setEditando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [titulo, setTitulo] = useState(item.titulo);
   const [data, setData] = useState(item.data);
@@ -28,23 +29,34 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
 
   function salvar() {
     if (!item.compromissoId || !titulo.trim() || !data) return;
+    setErro(null);
     startTransition(async () => {
-      await atualizarCompromissoAction(item.compromissoId as string, {
-        titulo: titulo.trim(),
-        data,
-        hora: hora || undefined,
-        clienteNome: clienteNome.trim() || undefined,
-        clienteTelefone: clienteTelefone.trim() || undefined,
-        observacoes: observacoes.trim() || undefined,
-      });
-      setEditando(false);
+      try {
+        await atualizarCompromissoAction(item.compromissoId as string, {
+          titulo: titulo.trim(),
+          data,
+          hora: hora || undefined,
+          clienteNome: clienteNome.trim() || undefined,
+          clienteTelefone: clienteTelefone.trim() || undefined,
+          observacoes: observacoes.trim() || undefined,
+        });
+        setEditando(false);
+      } catch {
+        setErro("Não foi possível salvar o compromisso. Tente de novo.");
+      }
     });
   }
 
   function excluir() {
     if (!item.compromissoId) return;
+    setErro(null);
     startTransition(async () => {
-      await excluirCompromissoAction(item.compromissoId as string);
+      try {
+        await excluirCompromissoAction(item.compromissoId as string);
+      } catch {
+        setErro("Não foi possível excluir. Tente de novo.");
+        setConfirmandoExclusao(false);
+      }
     });
   }
 
@@ -85,6 +97,7 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
           rows={2}
           className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
         />
+        {erro && <p className="text-xs text-red-600">{erro}</p>}
         <div className="flex gap-2">
           <button
             disabled={isPending || !titulo.trim() || !data}
@@ -123,6 +136,7 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
       {item.observacoes && (
         <p className="mt-1 text-xs text-neutral-500">{item.observacoes}</p>
       )}
+      {erro && <p className="mt-1 text-xs text-red-600">{erro}</p>}
 
       <div className="mt-2 flex flex-wrap gap-2">
         {item.clienteTelefone && (

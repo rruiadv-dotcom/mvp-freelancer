@@ -6,19 +6,8 @@ import { CampoQuestionario } from "@/components/CampoQuestionario";
 import { SeletorDataHoraAgenda } from "@/components/SeletorDataHoraAgenda";
 import { ContractTemplate } from "@/lib/contractTemplates";
 import { ItemAgenda } from "@/lib/types";
+import { diasEntreHojeE } from "@/lib/agendaUtil";
 import { criarPropostaAction } from "./actions";
-
-function dataISODaquiA(dias: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
-
-function diasEntreHojeE(dataISO: string): number {
-  const hoje = new Date(dataISODaquiA(0) + "T00:00:00");
-  const alvo = new Date(dataISO + "T00:00:00");
-  return Math.max(0, Math.round((alvo.getTime() - hoje.getTime()) / 86400000));
-}
 
 /**
  * Questionário guiado para criar um orçamento: todos os campos ficam

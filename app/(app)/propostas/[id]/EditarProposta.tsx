@@ -4,13 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { SeletorDataHoraAgenda } from "@/components/SeletorDataHoraAgenda";
 import { ItemAgenda, Proposta } from "@/lib/types";
+import { diasEntreHojeE } from "@/lib/agendaUtil";
 import { atualizarPropostaAction } from "./actions";
-
-function diasEntreHojeE(dataISO: string): number {
-  const hoje = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
-  const alvo = new Date(dataISO + "T00:00:00");
-  return Math.max(0, Math.round((alvo.getTime() - hoje.getTime()) / 86400000));
-}
 
 // Só aparece enquanto a proposta ainda está "enviada" — depois que o
 // cliente responde, os dados ficam travados (ele já decidiu com base

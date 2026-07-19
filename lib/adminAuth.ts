@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { createHash } from "crypto";
+import { createHash, timingSafeEqual } from "crypto";
 
 /**
  * ACESSO AO /admin — SÓ PARA VOCÊ
@@ -33,7 +33,12 @@ export function adminConfigurado(): boolean {
 export function senhaAdminValida(tentativa: string): boolean {
   const senha = process.env.ADMIN_PASSWORD;
   if (!senha) return false;
-  return tentativa === senha;
+  // Comparação em tempo constante (sobre os hashes, que têm sempre o
+  // mesmo tamanho) — a comparação com === vaza, pelo tempo de resposta,
+  // quantos caracteres iniciais estão certos.
+  const a = createHash("sha256").update(tentativa).digest();
+  const b = createHash("sha256").update(senha).digest();
+  return timingSafeEqual(a, b);
 }
 
 export async function definirSessaoAdmin(): Promise<void> {
@@ -53,10 +58,17 @@ export async function sessaoAdminValida(): Promise<boolean> {
   const senha = process.env.ADMIN_PASSWORD;
   if (!senha) return false;
   const store = await cookies();
-  return store.get(ADMIN_COOKIE)?.value === hash(senha);
+  const valor = store.get(ADMIN_COOKIE)?.value;
+  if (!valor) return false;
+  const a = createHash("sha256").update(valor).digest();
+  const b = createHash("sha256").update(hash(senha)).digest();
+  return timingSafeEqual(a, b);
 }
 
 export async function sairDoAdmin(): Promise<void> {
   const store = await cookies();
-  store.delete(ADMIN_COOKIE);
+  // O cookie foi criado com path "/admin" — apagar sem informar o mesmo
+  // path não remove nada (o navegador trata como outro cookie), e o
+  // botão "Sair" só aparentava funcionar.
+  store.delete({ name: ADMIN_COOKIE, path: "/admin" });
 }

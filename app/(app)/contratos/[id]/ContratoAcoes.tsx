@@ -8,7 +8,11 @@ import {
   mensagemContratoPronto,
   mensagemServicoConcluido,
 } from "@/lib/renderMensagens";
-import { concluirContratoAction, enviarParaAssinaturaAction } from "./actions";
+import {
+  cancelarContratoAction,
+  concluirContratoAction,
+  enviarParaAssinaturaAction,
+} from "./actions";
 
 export function ContratoAcoes({
   contrato,
@@ -21,6 +25,8 @@ export function ContratoAcoes({
 }) {
   const [isPending, startTransition] = useTransition();
   const [copiado, setCopiado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(false);
   const [mostrarConclusao, setMostrarConclusao] = useState(false);
   const [formaRecebimento, setFormaRecebimento] = useState<"pix_asaas" | "outro">(
     "pix_asaas"
@@ -40,9 +46,33 @@ export function ContratoAcoes({
     }
   }
 
+  function rodar(acao: () => Promise<unknown>, mensagemErro: string) {
+    setErro(null);
+    startTransition(async () => {
+      try {
+        await acao();
+      } catch {
+        setErro(mensagemErro);
+      }
+    });
+  }
+
   function concluir() {
-    startTransition(() =>
-      concluirContratoAction(contrato.id, { formaRecebimento, notaFiscalSolicitada })
+    rodar(
+      () =>
+        concluirContratoAction(contrato.id, {
+          formaRecebimento,
+          notaFiscalSolicitada,
+        }),
+      "Não foi possível concluir o contrato. Recarregue a página e tente de novo."
+    );
+  }
+
+  function cancelar() {
+    setConfirmandoCancelamento(false);
+    rodar(
+      () => cancelarContratoAction(contrato.id),
+      "Não foi possível cancelar o contrato. Tente de novo."
     );
   }
 
@@ -52,11 +82,16 @@ export function ContratoAcoes({
         Ações
       </p>
 
+      {erro && <p className="text-sm text-red-600">{erro}</p>}
+
       {contrato.status === "rascunho" && (
         <button
           disabled={isPending}
           onClick={() =>
-            startTransition(() => enviarParaAssinaturaAction(contrato.id))
+            rodar(
+              () => enviarParaAssinaturaAction(contrato.id),
+              "Não foi possível enviar para assinatura. Tente de novo."
+            )
           }
           className="w-full rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
         >
@@ -152,6 +187,41 @@ export function ContratoAcoes({
             </button>
           </div>
         </div>
+      )}
+
+      {["rascunho", "aguardando_assinatura"].includes(contrato.status) &&
+        (confirmandoCancelamento ? (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-neutral-500">Cancelar este contrato?</span>
+            <button
+              disabled={isPending}
+              onClick={cancelar}
+              className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
+            >
+              Sim, cancelar
+            </button>
+            <button
+              disabled={isPending}
+              onClick={() => setConfirmandoCancelamento(false)}
+              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+            >
+              Voltar
+            </button>
+          </div>
+        ) : (
+          <button
+            disabled={isPending}
+            onClick={() => setConfirmandoCancelamento(true)}
+            className="w-full rounded-md border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+          >
+            Cancelar contrato
+          </button>
+        ))}
+
+      {contrato.status === "cancelado" && (
+        <p className="text-sm text-neutral-500">
+          Contrato cancelado — o link de assinatura deixou de funcionar.
+        </p>
       )}
 
       {contrato.status === "concluido" && (

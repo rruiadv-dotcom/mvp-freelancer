@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "crypto";
 import { cookies } from "next/headers";
 
 /**
@@ -52,5 +53,8 @@ export async function sairDoWorkspace(): Promise<void> {
 }
 
 export function gerarTenantId(): string {
-  return "t_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  // O tenantId funciona como credencial de acesso ao workspace (é o que
+  // o cookie guarda) — precisa vir do gerador criptográfico, nunca de
+  // Math.random(), que é previsível.
+  return "t_" + randomBytes(12).toString("hex");
 }

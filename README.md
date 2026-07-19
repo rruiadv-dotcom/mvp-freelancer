@@ -53,7 +53,7 @@ o que mudou, e envia.
    o repositório que acabou de criar.
 2. Antes de clicar em "Deploy", abra "Environment Variables" e cadastre
    as mesmas variáveis do `.env.local` (ver próximo passo) — pelo menos
-   `FIREBASE_SERVICE_ACCOUNT_BASE64` e `INVITE_CODES`.
+   `FIREBASE_SERVICE_ACCOUNT_BASE64` e `ADMIN_PASSWORD`.
 3. Clique em "Deploy". A partir daí, todo `enviar_atualizacoes.bat`
    publica uma nova versão sozinho, em poucos minutos.
 
@@ -71,9 +71,10 @@ o que mudou, e envia.
    detalhadas em `lib/firebaseAdmin.ts`) e cole o resultado na variável
    `FIREBASE_SERVICE_ACCOUNT_BASE64`, tanto no seu `.env.local` (copie de
    `.env.example`) quanto nas variáveis de ambiente do projeto na Vercel.
-5. Defina também `INVITE_CODES` (um ou mais códigos separados por
-   vírgula) — é o que cada pessoa vai digitar em `/entrar` para criar o
-   próprio workspace de testes, isolado dos demais.
+5. Defina também `ADMIN_PASSWORD` — a senha do painel `/admin`. É lá que
+   você cria convites nomeados e de uso único; cada convite é o código
+   que a pessoa digita em `/entrar` para criar o próprio workspace de
+   testes, isolado dos demais.
 
 > `lib/mockStore.ts` já sabe falar com o Firestore de verdade: assim que
 > `FIREBASE_SERVICE_ACCOUNT_BASE64` estiver configurada, cada código de
@@ -122,7 +123,7 @@ o que mudou, e envia.
   Firestore está configurado, também mostra o botão "Sair deste
   workspace".
 - **Entrar com convite** (`/entrar`) — só relevante com o Firestore
-  configurado: cada código em `INVITE_CODES` cria um workspace novo e
+  configurado: cada convite criado no /admin gera um workspace novo e
   vazio para quem testar, isolado dos demais.
 
 ## Como o código está organizado
@@ -168,7 +169,7 @@ e outro.
    avaliação regulatória (até 60 dias) o quanto antes — é o item do
    cronograma que mais trava se deixado para depois.
 3. **Criar o projeto no Firebase** (Firestore — ver "Publicar de verdade"
-   acima) e configurar `FIREBASE_SERVICE_ACCOUNT_BASE64` + `INVITE_CODES`.
+   acima) e configurar `FIREBASE_SERVICE_ACCOUNT_BASE64` + `ADMIN_PASSWORD`.
    O código já está pronto dos dois lados (`lib/firebaseAdmin.ts`,
    `lib/mockStore.ts`, `lib/tenant.ts` e a tela `/entrar`) — falta só
    criar o projeto de verdade e colar as variáveis. Autenticação

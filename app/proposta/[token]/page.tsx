@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getContrato, getPropostaPorToken } from "@/lib/mockStore";
+import { getContratoDaPropostaPorToken, getPropostaPorToken } from "@/lib/mockStore";
 import { formatBRL } from "@/components/SummaryCard";
 import { formatDataLonga } from "@/lib/agendaUtil";
 import { AceitarPropostaForm } from "./AceitarPropostaForm";
@@ -18,7 +18,7 @@ export default async function PropostaPublicaPage({
   if (!proposta) notFound();
 
   const contratoGerado = proposta.contratoGeradoId
-    ? await getContrato(proposta.contratoGeradoId)
+    ? await getContratoDaPropostaPorToken(token)
     : undefined;
 
   return (
@@ -55,7 +55,7 @@ export default async function PropostaPublicaPage({
           {proposta.status === "aceita" && (
             <div className="text-center">
               <p className="font-medium text-emerald-700">✓ Proposta aceita.</p>
-              {contratoGerado ? (
+              {contratoGerado?.status === "aguardando_assinatura" ? (
                 <>
                   <p className="mt-1 text-sm text-neutral-500">
                     O contrato já foi gerado com estes mesmos dados.
@@ -67,6 +67,12 @@ export default async function PropostaPublicaPage({
                     Assinar contrato agora
                   </Link>
                 </>
+              ) : contratoGerado ? (
+                <p className="mt-1 text-sm text-neutral-500">
+                  {contratoGerado.assinatura
+                    ? "O contrato gerado a partir desta proposta já foi assinado."
+                    : "O contrato está sendo finalizado — você recebe o link para assinar assim que estiver pronto."}
+                </p>
               ) : (
                 <p className="mt-1 text-sm text-neutral-500">
                   Agora é só aguardar — assim que o contrato estiver pronto,

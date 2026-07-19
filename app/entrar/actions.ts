@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { definirTenantId, gerarTenantId } from "@/lib/tenant";
 import { criarWorkspace } from "@/lib/mockStore";
 import { firebaseConfigurado } from "@/lib/firebaseAdmin";
-import { getConvite, marcarConviteUsado } from "@/lib/convites";
+import { usarConvite } from "@/lib/convites";
 
 /**
  * Cria um workspace novo e vazio para quem digitar um código de convite
@@ -25,21 +25,20 @@ export async function entrarComConviteAction(formData: FormData) {
     redirect("/entrar?erro=sem_firestore");
   }
 
-  const convite = codigo ? await getConvite(codigo) : undefined;
-
-  if (!convite) {
+  if (!codigo) {
     redirect("/entrar?erro=codigo_invalido");
   }
-  if (convite.revogado) {
-    redirect("/entrar?erro=codigo_revogado");
-  }
-  if (convite.usadoEm) {
-    redirect("/entrar?erro=codigo_usado");
+
+  // Reivindica o convite ATOMICAMENTE (transação — ver lib/convites.ts)
+  // ANTES de criar o workspace: dois envios simultâneos do mesmo código
+  // não conseguem mais criar dois workspaces.
+  const tenantId = gerarTenantId();
+  const erro = await usarConvite(codigo, tenantId);
+  if (erro) {
+    redirect(`/entrar?erro=${erro}`);
   }
 
-  const tenantId = gerarTenantId();
   await criarWorkspace(tenantId);
-  await marcarConviteUsado(convite.id, tenantId);
   await definirTenantId(tenantId);
   redirect("/painel");
 }

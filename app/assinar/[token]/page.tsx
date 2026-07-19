@@ -56,8 +56,14 @@ export default async function AssinarPage({
                 Assinado por {contrato.assinatura?.nomeDeclarado}
               </p>
             </div>
-          ) : (
+          ) : contrato.status === "aguardando_assinatura" ? (
             <AssinaturaForm token={token} />
+          ) : (
+            <p className="text-center text-sm text-neutral-500">
+              {contrato.status === "cancelado"
+                ? "Este contrato foi cancelado e não pode mais ser assinado."
+                : "Este contrato ainda não está disponível para assinatura — o prestador está finalizando o texto. Você recebe o link definitivo quando estiver pronto."}
+            </p>
           )}
         </div>
 

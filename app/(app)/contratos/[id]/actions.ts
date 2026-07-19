@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   atualizarContrato,
   atualizarDataAgendada,
+  cancelarContrato,
   concluirContrato,
   enviarParaAssinatura,
 } from "@/lib/mockStore";
@@ -30,6 +31,14 @@ export async function concluirContratoAction(
   revalidatePath("/contratos");
   revalidatePath("/painel");
   revalidatePath("/faturas");
+}
+
+export async function cancelarContratoAction(id: string) {
+  await cancelarContrato(id);
+  revalidatePath(`/contratos/${id}`);
+  revalidatePath("/contratos");
+  revalidatePath("/agenda");
+  revalidatePath("/painel");
 }
 
 export async function atualizarContratoAction(

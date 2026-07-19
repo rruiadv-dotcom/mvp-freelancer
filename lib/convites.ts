@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "crypto";
 import { getDb, firebaseConfigurado } from "./firebaseAdmin";
 import { Convite, Prestador } from "./types";
 
@@ -24,11 +25,18 @@ function exigirFirestore() {
   }
 }
 
+// Alfabeto sem caracteres ambíguos (0/O, 1/I/L) — o código é digitado à
+// mão. 8 caracteres deste alfabeto ≈ 40 bits de aleatoriedade real
+// (crypto), o suficiente pra tornar chute/força bruta impraticável.
+const ALFABETO_CONVITE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
 function gerarCodigoConvite(): string {
-  // Código curto, fácil de digitar/colar — não precisa ser super longo
-  // porque não é um segredo de acesso a dados sensíveis, só o "ingresso"
-  // pra criar um workspace novo e vazio.
-  return Math.random().toString(36).slice(2, 8).toUpperCase();
+  const bytes = randomBytes(8);
+  let codigo = "";
+  for (let i = 0; i < 8; i++) {
+    codigo += ALFABETO_CONVITE[bytes[i] % ALFABETO_CONVITE.length];
+  }
+  return codigo;
 }
 
 export async function criarConvite(nomeConvidado: string): Promise<Convite> {
@@ -77,6 +85,45 @@ export async function marcarConviteUsado(id: string, tenantId: string): Promise<
     .collection("convites")
     .doc(id)
     .set({ ...convite, usadoEm: new Date().toISOString(), tenantId });
+}
+
+// Erros de negócio do uso de convite — a action de /entrar traduz cada um
+// para a mensagem certa na tela (ver app/entrar/actions.ts).
+export type ErroUsoConvite =
+  | "codigo_invalido"
+  | "codigo_revogado"
+  | "codigo_usado";
+
+/**
+ * "Reivindica" um convite de forma ATÔMICA (transação do Firestore):
+ * checar se está disponível e marcá-lo como usado acontecem num passo só.
+ * Sem isso, duas pessoas enviando o mesmo código ao mesmo tempo passavam
+ * ambas pela checagem (feita antes, fora de transação) e o convite "de
+ * uso único" criava dois workspaces.
+ */
+export async function usarConvite(
+  id: string,
+  tenantId: string
+): Promise<ErroUsoConvite | null> {
+  exigirFirestore();
+  const ref = getDb().collection("convites").doc(id);
+  try {
+    await getDb().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new Error("codigo_invalido");
+      const convite = snap.data() as Convite;
+      if (convite.revogado) throw new Error("codigo_revogado");
+      if (convite.usadoEm) throw new Error("codigo_usado");
+      tx.set(ref, { ...convite, usadoEm: new Date().toISOString(), tenantId });
+    });
+    return null;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "";
+    if (msg === "codigo_invalido" || msg === "codigo_revogado" || msg === "codigo_usado") {
+      return msg as ErroUsoConvite;
+    }
+    throw e;
+  }
 }
 
 export interface WorkspaceComEstatisticas {

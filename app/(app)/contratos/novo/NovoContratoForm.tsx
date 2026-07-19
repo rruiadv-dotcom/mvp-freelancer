@@ -35,6 +35,7 @@ export function NovoContratoForm({
   const [horaAgendada, setHoraAgendada] = useState(horaAgendadaInicial ?? "");
   const [respostasQuestionario, setRespostasQuestionario] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
 
   const templateSelecionado = templates.find((t) => t.id === templateId);
 
@@ -42,7 +43,21 @@ export function NovoContratoForm({
     <form
       action={async (formData) => {
         setEnviando(true);
-        await criarContratoAction(formData);
+        setErro(null);
+        try {
+          // Em caso de sucesso a própria action redireciona pra página do
+          // contrato criado — o try/catch existe pra erro de validação ou
+          // de rede não deixar o botão travado em "Gerando contrato…"
+          // sem nenhuma explicação.
+          await criarContratoAction(formData);
+        } catch (e) {
+          setErro(
+            e instanceof Error && e.message
+              ? e.message
+              : "Não foi possível gerar o contrato. Confira os dados e tente de novo."
+          );
+          setEnviando(false);
+        }
       }}
       className="grid gap-6 lg:grid-cols-[1fr_320px]"
     >
@@ -231,6 +246,8 @@ export function NovoContratoForm({
             marcar, trocar ou tirar essa data depois também.
           </p>
         </div>
+
+        {erro && <p className="text-sm text-red-600">{erro}</p>}
 
         <button
           type="submit"

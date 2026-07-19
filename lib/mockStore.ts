@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash, randomBytes } from "crypto";
 import {
   Cliente,
   Compromisso,
@@ -45,21 +46,54 @@ import { getTenantId, TENANT_DEMO_ID } from "./tenant";
  * uma implementação para cada modo.
  */
 
+// IDs e tokens gerados com o gerador criptográfico do Node (crypto), e
+// não com Math.random(): os tokens viram links públicos de assinatura e
+// de proposta (documentos jurídicos e dados pessoais), então precisam
+// ser imprevisíveis de verdade.
 function gerarId(prefixo: string) {
-  return `${prefixo}_${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefixo}_${randomBytes(6).toString("hex")}`;
 }
 
 function gerarToken() {
-  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return randomBytes(16).toString("hex");
 }
 
 // Data (só a parte da data, sem hora) N dias a partir de hoje — usada nos
 // dados de exemplo do modo memória, pra Agenda sempre mostrar algo
 // relevante independentemente de quando o app for aberto.
 function dataDaquiA(dias: number): string {
+  // Usa os componentes LOCAIS da data (não toISOString/UTC) — entre 21h e
+  // meia-noite no fuso do Brasil, o dia em UTC já é "amanhã".
   const data = new Date();
   data.setDate(data.getDate() + dias);
-  return data.toISOString().slice(0, 10);
+  const ano = data.getFullYear();
+  const mes = String(data.getMonth() + 1).padStart(2, "0");
+  const dia = String(data.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
+}
+
+// ---------------------------------------------------------------------
+// Validações de entrada — as Server Actions são endpoints HTTP públicos,
+// então nenhuma regra pode viver só nos formulários do navegador.
+// ---------------------------------------------------------------------
+function validarValor(valor: number): number {
+  if (!Number.isFinite(valor) || valor < 0) {
+    throw new Error("Valor inválido — informe um número maior ou igual a zero.");
+  }
+  return valor;
+}
+
+function validarPrazo(prazo: number): number {
+  if (!Number.isFinite(prazo) || prazo < 0) {
+    throw new Error("Prazo inválido — informe um número de dias maior ou igual a zero.");
+  }
+  return Math.floor(prazo);
+}
+
+function exigirTexto(valor: string, campo: string): string {
+  const limpo = (valor ?? "").trim();
+  if (!limpo) throw new Error(`Preencha o campo "${campo}".`);
+  return limpo;
 }
 
 function renderizarTextoContrato(params: {
@@ -803,25 +837,24 @@ export async function listContratos(): Promise<Contrato[]> {
   );
 }
 
-// Usada tanto no fluxo normal (dentro do app, com cookie de workspace)
-// quanto pela página pública de proposta, que precisa olhar o contrato
-// já gerado a partir de um orçamento aceito SEM ter cookie nenhum (ver
-// app/proposta/[token]/page.tsx). Por isso, sem cookie e com Firestore
-// configurado, cai numa busca por id em todos os workspaces.
 export async function getContrato(id: string): Promise<Contrato | undefined> {
-  if (firebaseConfigurado()) {
-    const tenantId = await getTenantId();
-    if (tenantId) {
-      return criarPersistenciaFirestore(tenantId).getContrato(id);
-    }
-    const snap = await getDb()
-      .collectionGroup("contratos")
-      .where("id", "==", id)
-      .limit(1)
-      .get();
-    return snap.empty ? undefined : (snap.docs[0].data() as Contrato);
-  }
-  return persistenciaMemoria.getContrato(id);
+  // Sempre escopado ao workspace atual (cookie). A antiga busca global
+  // por id (sem cookie) permitia a qualquer visitante ler contratos de
+  // QUALQUER workspace conhecendo só o id — a página pública de proposta,
+  // único caso legítimo, agora usa getContratoDaPropostaPorToken().
+  const p = await persistencia();
+  return p.getContrato(id);
+}
+
+// Contrato já gerado a partir de uma proposta, localizado pelo TOKEN da
+// proposta (link público) — sem cookie, mas restrito ao contrato daquela
+// proposta específica, dentro do workspace dono dela.
+export async function getContratoDaPropostaPorToken(
+  token: string
+): Promise<Contrato | undefined> {
+  const achado = await localizarPropostaPorTokenGlobal(token);
+  if (!achado?.proposta.contratoGeradoId) return undefined;
+  return achado.p.getContrato(achado.proposta.contratoGeradoId);
 }
 
 export async function getContratoPorToken(
@@ -842,17 +875,28 @@ export async function getCliente(id: string): Promise<Cliente | undefined> {
   return p.getCliente(id);
 }
 
+// Nenhum fluxo grava o status "atrasada" — ele é DERIVADO na leitura:
+// fatura pendente com vencimento no passado aparece como atrasada, sem
+// precisar de job agendado nem de escrita extra.
+function comStatusDerivado(f: Fatura): Fatura {
+  if (f.status === "pendente" && +new Date(f.vencimento) < Date.now()) {
+    return { ...f, status: "atrasada" };
+  }
+  return f;
+}
+
 export async function listFaturas(): Promise<Fatura[]> {
   const p = await persistencia();
   const lista = await p.listFaturas();
-  return [...lista].sort(
-    (a, b) => +new Date(b.emitidaEm) - +new Date(a.emitidaEm)
-  );
+  return [...lista]
+    .map(comStatusDerivado)
+    .sort((a, b) => +new Date(b.emitidaEm) - +new Date(a.emitidaEm));
 }
 
 export async function getFatura(id: string): Promise<Fatura | undefined> {
   const p = await persistencia();
-  return p.getFatura(id);
+  const fatura = await p.getFatura(id);
+  return fatura ? comStatusDerivado(fatura) : undefined;
 }
 
 export async function listPropostas(): Promise<Proposta[]> {
@@ -898,6 +942,7 @@ export async function listAgenda(): Promise<ItemAgenda[]> {
         contratoId: c.id,
         titulo: c.titulo,
         data: c.dataAgendada as string,
+        hora: c.horaAgendada,
         clienteNome: c.clienteNome,
         clienteTelefone: cliente?.telefone,
         valor: c.valor,
@@ -1042,10 +1087,10 @@ export async function criarCliente(dados: {
   const novo: Cliente = {
     id: gerarId("cli"),
     prestadorId: prestador.id,
-    nome: dados.nome,
-    documento: dados.documento,
-    email: dados.email,
-    telefone: dados.telefone,
+    nome: exigirTexto(dados.nome, "nome do cliente"),
+    documento: dados.documento?.trim() || "—",
+    email: dados.email?.trim() || "—",
+    telefone: dados.telefone?.trim() || undefined,
     criadoEm: new Date().toISOString(),
   };
   await p.salvarCliente(novo);
@@ -1080,10 +1125,10 @@ export async function criarContrato(dados: {
     clienteNome: cliente.nome,
     clienteDoc: cliente.documento,
     templateId: dados.templateId,
-    titulo: dados.titulo,
-    escopo: dados.escopo,
-    valor: dados.valor,
-    prazoDias: dados.prazoDias,
+    titulo: exigirTexto(dados.titulo, "título"),
+    escopo: exigirTexto(dados.escopo, "escopo"),
+    valor: validarValor(dados.valor),
+    prazoDias: validarPrazo(dados.prazoDias),
     formaPagamento: dados.formaPagamento,
     status: "rascunho",
     dataAgendada: dados.dataAgendada,
@@ -1129,10 +1174,10 @@ export async function atualizarContrato(
 
   const atualizado: Contrato = {
     ...contrato,
-    titulo: dados.titulo,
-    escopo: dados.escopo,
-    valor: dados.valor,
-    prazoDias: dados.prazoDias,
+    titulo: exigirTexto(dados.titulo, "título"),
+    escopo: exigirTexto(dados.escopo, "escopo"),
+    valor: validarValor(dados.valor),
+    prazoDias: validarPrazo(dados.prazoDias),
     formaPagamento: dados.formaPagamento,
     respostasQuestionario,
     textoContrato: renderizarTextoContrato({
@@ -1157,6 +1202,11 @@ export async function enviarParaAssinatura(id: string): Promise<void> {
   const p = await persistencia();
   const contrato = await p.getContrato(id);
   if (!contrato) throw new Error("Contrato não encontrado");
+  if (contrato.status !== "rascunho") {
+    throw new Error(
+      "Só é possível enviar para assinatura um contrato em rascunho."
+    );
+  }
   await p.salvarContrato({
     ...contrato,
     status: "aguardando_assinatura",
@@ -1184,18 +1234,41 @@ export async function atualizarDataAgendada(
 
 export async function assinarContrato(
   token: string,
-  dados: { nomeDeclarado: string; documentoDeclarado: string; emailDeclarado: string }
+  dados: {
+    nomeDeclarado: string;
+    documentoDeclarado: string;
+    emailDeclarado: string;
+    ip: string;
+  }
 ): Promise<Contrato> {
   const achado = await localizarContratoPorTokenGlobal(token);
   if (!achado) throw new Error("Link de assinatura inválido");
 
+  // Regras que NÃO podem viver só na tela: um contrato só é assinável
+  // enquanto está aguardando assinatura, e uma assinatura já registrada
+  // nunca é sobrescrita (é o registro jurídico do aceite original).
+  if (achado.contrato.assinatura) {
+    throw new Error("Este contrato já foi assinado.");
+  }
+  if (achado.contrato.status !== "aguardando_assinatura") {
+    throw new Error("Este contrato não está disponível para assinatura.");
+  }
+
   const atualizado: Contrato = {
     ...achado.contrato,
     assinatura: {
-      ...dados,
-      ip: "0.0.0.0 (preenchido pelo servidor em produção)",
+      nomeDeclarado: exigirTexto(dados.nomeDeclarado, "nome"),
+      documentoDeclarado: exigirTexto(dados.documentoDeclarado, "documento"),
+      emailDeclarado: exigirTexto(dados.emailDeclarado, "e-mail"),
+      ip: dados.ip,
       dataHoraISO: new Date().toISOString(),
-      hashDocumento: "sha256:" + gerarId("hash"),
+      // Hash REAL (SHA-256) do texto do contrato no momento da assinatura
+      // — é o que permite provar depois que o texto não mudou.
+      hashDocumento:
+        "sha256:" +
+        createHash("sha256")
+          .update(achado.contrato.textoContrato, "utf8")
+          .digest("hex"),
     },
     status: "assinado",
     atualizadoEm: new Date().toISOString(),
@@ -1220,6 +1293,16 @@ export async function concluirContrato(
     p.getContrato(id),
   ]);
   if (!contrato) throw new Error("Contrato não encontrado");
+  if (contrato.status !== "assinado") {
+    throw new Error("Só é possível concluir um contrato assinado.");
+  }
+
+  // Idempotência: um duplo clique (ou duas abas) não pode gerar duas
+  // faturas do valor cheio para o mesmo contrato.
+  const faturasExistentes = await p.listFaturas();
+  if (faturasExistentes.some((f) => f.contratoId === contrato.id)) {
+    throw new Error("Este contrato já tem uma fatura gerada.");
+  }
 
   await p.salvarContrato({
     ...contrato,
@@ -1228,9 +1311,10 @@ export async function concluirContrato(
   });
 
   const agora = new Date().toISOString();
-  const numeroNfse = opcoes.notaFiscalSolicitada
-    ? new Date().getFullYear() + "/" + Math.floor(100000 + Math.random() * 899999)
-    : undefined;
+  // IMPORTANTE: nenhum número de NFS-e é gerado aqui. O número só passa a
+  // existir quando a emissão real acontecer via lib/asaas.ts
+  // (emitirNotaFiscal) — inventar um número aleatório fazia o recibo e a
+  // tela de faturas exibirem uma nota fiscal que não existe.
 
   if (opcoes.formaRecebimento === "outro") {
     await p.salvarFatura({
@@ -1242,7 +1326,6 @@ export async function concluirContrato(
       status: "paga",
       formaRecebimento: "outro",
       notaFiscalSolicitada: opcoes.notaFiscalSolicitada,
-      numeroNfse,
       vencimento: agora,
       emitidaEm: agora,
       pagaEm: agora,
@@ -1261,6 +1344,29 @@ export async function concluirContrato(
       emitidaEm: agora,
     });
   }
+}
+
+/**
+ * Cancela um contrato que ainda não foi assinado (rascunho ou aguardando
+ * assinatura). Depois de assinado, cancelar deixaria o registro jurídico
+ * num estado contraditório — o caminho é concluir (ou tratar o distrato
+ * fora do app, por enquanto). O link público de assinatura de um contrato
+ * cancelado deixa de aceitar assinatura (ver assinarContrato).
+ */
+export async function cancelarContrato(id: string): Promise<void> {
+  const p = await persistencia();
+  const contrato = await p.getContrato(id);
+  if (!contrato) throw new Error("Contrato não encontrado");
+  if (!["rascunho", "aguardando_assinatura"].includes(contrato.status)) {
+    throw new Error(
+      "Só é possível cancelar um contrato que ainda não foi assinado."
+    );
+  }
+  await p.salvarContrato({
+    ...contrato,
+    status: "cancelado",
+    atualizadoEm: new Date().toISOString(),
+  });
 }
 
 export async function marcarFaturaComoPaga(id: string): Promise<void> {
@@ -1297,10 +1403,10 @@ export async function criarProposta(dados: {
     clienteEmail: dados.clienteEmail,
     categoria: getTemplateById(dados.templateId)?.categoria ?? "consultoria",
     templateId: dados.templateId,
-    titulo: dados.titulo,
-    escopo: dados.escopo,
-    valor: dados.valor,
-    prazoDias: dados.prazoDias,
+    titulo: exigirTexto(dados.titulo, "título"),
+    escopo: exigirTexto(dados.escopo, "escopo"),
+    valor: validarValor(dados.valor),
+    prazoDias: validarPrazo(dados.prazoDias),
     formaPagamento: dados.formaPagamento,
     status: "enviada",
     linkPropostaToken: gerarToken(),
@@ -1341,12 +1447,12 @@ export async function atualizarProposta(
 
   const atualizada: Proposta = {
     ...proposta,
-    clienteNome: dados.clienteNome,
+    clienteNome: exigirTexto(dados.clienteNome, "nome do cliente"),
     clienteEmail: dados.clienteEmail,
-    titulo: dados.titulo,
-    escopo: dados.escopo,
-    valor: dados.valor,
-    prazoDias: dados.prazoDias,
+    titulo: exigirTexto(dados.titulo, "título"),
+    escopo: exigirTexto(dados.escopo, "escopo"),
+    valor: validarValor(dados.valor),
+    prazoDias: validarPrazo(dados.prazoDias),
     formaPagamento: dados.formaPagamento,
     dataAgendada: dados.dataAgendada,
     horaAgendada: dados.dataAgendada ? dados.horaAgendada : undefined,

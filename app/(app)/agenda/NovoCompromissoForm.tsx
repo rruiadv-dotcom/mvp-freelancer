@@ -27,6 +27,7 @@ export function NovoCompromissoForm({ dataInicial }: { dataInicial: string }) {
   const [clienteTelefone, setClienteTelefone] = useState("");
   const [observacoes, setObservacoes] = useState("");
   const [avisoVoz, setAvisoVoz] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
   const [salvo, setSalvo] = useState<Compromisso | null>(null);
 
   function ditarCompromisso() {
@@ -46,22 +47,27 @@ export function NovoCompromissoForm({ dataInicial }: { dataInicial: string }) {
 
   function criar() {
     if (!titulo.trim() || !data) return;
+    setErro(null);
     startTransition(async () => {
-      const compromisso = await criarCompromissoAction({
-        titulo: titulo.trim(),
-        data,
-        hora: hora || undefined,
-        clienteNome: clienteNome.trim() || undefined,
-        clienteTelefone: clienteTelefone.trim() || undefined,
-        observacoes: observacoes.trim() || undefined,
-      });
-      setSalvo(compromisso);
-      setTitulo("");
-      setHora("");
-      setClienteNome("");
-      setClienteTelefone("");
-      setObservacoes("");
-      setAvisoVoz(null);
+      try {
+        const compromisso = await criarCompromissoAction({
+          titulo: titulo.trim(),
+          data,
+          hora: hora || undefined,
+          clienteNome: clienteNome.trim() || undefined,
+          clienteTelefone: clienteTelefone.trim() || undefined,
+          observacoes: observacoes.trim() || undefined,
+        });
+        setSalvo(compromisso);
+        setTitulo("");
+        setHora("");
+        setClienteNome("");
+        setClienteTelefone("");
+        setObservacoes("");
+        setAvisoVoz(null);
+      } catch {
+        setErro("Não foi possível salvar o compromisso. Tente de novo.");
+      }
     });
   }
 
@@ -158,6 +164,7 @@ export function NovoCompromissoForm({ dataInicial }: { dataInicial: string }) {
         </button>
       )}
       {avisoVoz && <p className="text-xs text-emerald-700">{avisoVoz}</p>}
+      {erro && <p className="text-xs text-red-600">{erro}</p>}
       <input
         value={titulo}
         onChange={(e) => setTitulo(e.target.value)}
