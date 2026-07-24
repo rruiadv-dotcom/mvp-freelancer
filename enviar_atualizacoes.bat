@@ -36,17 +36,33 @@ if errorlevel 1 (
 echo === Enviando as mudancas ===
 git add -A
 
+rem Existe alteracao nova para registrar? (--quiet devolve 1 quando existe)
+rem Obs.: o "set /p" abaixo fica FORA de blocos entre parenteses de
+rem proposito - dentro de um bloco, o %MSG% e trocado pelo valor antigo
+rem antes de voce digitar, e a mensagem digitada se perderia.
+git diff --cached --quiet
+if errorlevel 1 goto registrar
+echo Nenhuma alteracao nova nos arquivos desde o ultimo registro.
+goto verificar
+
+:registrar
 set /p MSG="Descreva rapidamente o que mudou (ou so aperte Enter): "
 if "%MSG%"=="" set MSG=Atualizacao
-
 git commit -m "%MSG%"
-if errorlevel 1 (
-  echo.
-  echo Nao havia nada novo para enviar.
-  pause
-  exit /b 0
-)
 
+:verificar
+rem IMPORTANTE: mesmo sem alteracao nova nos arquivos, pode haver
+rem registros (commits) ainda nao enviados ao GitHub. A versao anterior
+rem deste script parava aqui nesse caso, e as mudancas ficavam presas
+rem neste computador achando que ja tinham sido enviadas.
+set PENDENTES=
+for /f "delims=" %%P in ('git rev-list --count origin/main..HEAD 2^>nul') do set PENDENTES=%%P
+if "%PENDENTES%"=="" goto enviar
+if "%PENDENTES%"=="0" goto nada_a_enviar
+
+:enviar
+echo.
+echo Enviando para o GitHub...
 git push -u origin main
 if errorlevel 1 (
   echo.
@@ -71,3 +87,10 @@ echo Se este repositorio ja estiver conectado a um projeto na
 echo Vercel, o novo deploy comeca sozinho em instantes.
 echo ============================================================
 pause
+exit /b 0
+
+:nada_a_enviar
+echo.
+echo Tudo ja estava enviado - nao havia nada de novo para o GitHub.
+pause
+exit /b 0
