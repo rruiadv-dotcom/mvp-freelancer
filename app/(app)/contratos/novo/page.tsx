@@ -1,5 +1,7 @@
 import { PageHeader } from "@/components/SummaryCard";
+import { AvisoCadastroIncompleto } from "@/components/AvisoCadastroIncompleto";
 import { CONTRACT_TEMPLATES } from "@/lib/contractTemplates";
+import { camposCadastraisFaltando, getPrestadorAtual } from "@/lib/mockStore";
 import { listClientes } from "@/lib/mockStore";
 import { NovoContratoForm } from "./NovoContratoForm";
 
@@ -16,7 +18,12 @@ export default async function NovoContratoPage({
     horaAgendada?: string;
   }>;
 }) {
-  const [clientes, params] = await Promise.all([listClientes(), searchParams]);
+  const [clientes, params, prestador] = await Promise.all([
+    listClientes(),
+    searchParams,
+    getPrestadorAtual(),
+  ]);
+  const faltandoCadastro = camposCadastraisFaltando(prestador);
   const {
     clienteId,
     clienteNome,
@@ -40,6 +47,7 @@ export default async function NovoContratoPage({
         title="Novo contrato"
         description="Escolha um modelo, preencha os dados e gere o contrato. Ele começa como rascunho — você revisa antes de enviar para assinatura."
       />
+      <AvisoCadastroIncompleto faltando={faltandoCadastro} contexto="O contrato" />
       <NovoContratoForm
         clientes={clientes}
         templates={CONTRACT_TEMPLATES}

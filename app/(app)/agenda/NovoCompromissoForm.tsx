@@ -18,7 +18,7 @@ import { Compromisso } from "@/lib/types";
 // nome do cliente, data e horário.
 export function NovoCompromissoForm({ dataInicial }: { dataInicial: string }) {
   const [isPending, startTransition] = useTransition();
-  const { suportado, ouvindo, ouvir } = useReconhecimentoVoz();
+  const { suportado, ouvindo, erro: erroVoz, ouvir } = useReconhecimentoVoz();
   const [aberto, setAberto] = useState(false);
   const [titulo, setTitulo] = useState("");
   const [data, setData] = useState(dataInicial);
@@ -164,6 +164,11 @@ export function NovoCompromissoForm({ dataInicial }: { dataInicial: string }) {
         </button>
       )}
       {avisoVoz && <p className="text-xs text-emerald-700">{avisoVoz}</p>}
+      {erroVoz && (
+        <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">
+          {erroVoz}
+        </p>
+      )}
       {erro && <p className="text-xs text-red-600">{erro}</p>}
       <input
         value={titulo}

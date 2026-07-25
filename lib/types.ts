@@ -191,6 +191,11 @@ export interface Proposta {
   prazoDias: number;
   formaPagamento: string;
   status: StatusProposta;
+  // Mesmas respostas do questionário de personalização usadas no
+  // Contrato (ver lib/questionarioContrato.ts). Ficam guardadas aqui
+  // para que o contrato gerado a partir desta proposta nasça tão
+  // detalhado quanto um contrato criado manualmente.
+  respostasQuestionario?: Record<string, string>;
   linkPropostaToken: string;
   // Preenchido quando o PRESTADOR decide gerar o contrato a partir desta
   // proposta já aceita (ação manual — ver gerarContratoDaProposta em

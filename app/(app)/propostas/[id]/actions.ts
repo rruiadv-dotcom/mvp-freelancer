@@ -15,6 +15,7 @@ export async function atualizarPropostaAction(
     formaPagamento: string;
     dataAgendada?: string;
     horaAgendada?: string;
+    respostasQuestionario?: Record<string, string>;
   }
 ) {
   await atualizarProposta(id, dados);

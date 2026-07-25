@@ -4,6 +4,7 @@ import { PageHeader, formatBRL, formatDataCurta } from "@/components/SummaryCard
 import { StatusContratoBadge } from "@/components/StatusBadge";
 import { getCliente, listContratos, listFaturas } from "@/lib/mockStore";
 import { linkWhatsApp } from "@/lib/whatsapp";
+import { EditarCliente } from "./EditarCliente";
 
 export default async function ClienteDetalhePage({
   params,
@@ -141,6 +142,8 @@ export default async function ClienteDetalhePage({
           >
             + Novo contrato para esse cliente
           </Link>
+
+          <EditarCliente cliente={cliente} />
         </aside>
       </div>
     </div>

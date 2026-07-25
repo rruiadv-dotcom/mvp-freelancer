@@ -1,10 +1,15 @@
 import Link from "next/link";
-import { PageHeader, formatBRL, formatDataCurta } from "@/components/SummaryCard";
-import { StatusContratoBadge } from "@/components/StatusBadge";
+import { PageHeader } from "@/components/SummaryCard";
 import { listContratos } from "@/lib/mockStore";
+import { ListaContratos } from "./ListaContratos";
 
-export default async function ContratosPage() {
-  const contratos = await listContratos();
+export default async function ContratosPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  // O status pode vir dos cartões do painel (ex.: /contratos?status=ativos).
+  const [contratos, { status }] = await Promise.all([listContratos(), searchParams]);
 
   return (
     <div>
@@ -29,46 +34,7 @@ export default async function ContratosPage() {
         }
       />
 
-      <div className="overflow-hidden rounded-xl border border-neutral-200">
-        <table className="min-w-full divide-y divide-neutral-200 text-sm">
-          <thead className="bg-neutral-50">
-            <tr>
-              <th className="px-4 py-2 text-left font-medium text-neutral-500">Contrato</th>
-              <th className="px-4 py-2 text-left font-medium text-neutral-500">Cliente</th>
-              <th className="px-4 py-2 text-left font-medium text-neutral-500">Valor</th>
-              <th className="px-4 py-2 text-left font-medium text-neutral-500">Status</th>
-              <th className="px-4 py-2 text-left font-medium text-neutral-500">Criado em</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-neutral-100 bg-white">
-            {contratos.map((c) => (
-              <tr key={c.id} className="hover:bg-neutral-50">
-                <td className="px-4 py-3">
-                  <Link
-                    href={`/contratos/${c.id}`}
-                    className="font-medium text-neutral-900 hover:text-emerald-700"
-                  >
-                    {c.titulo}
-                  </Link>
-                </td>
-                <td className="px-4 py-3 text-neutral-600">{c.clienteNome}</td>
-                <td className="px-4 py-3 text-neutral-600">{formatBRL(c.valor)}</td>
-                <td className="px-4 py-3">
-                  <StatusContratoBadge status={c.status} />
-                </td>
-                <td className="px-4 py-3 text-neutral-500">{formatDataCurta(c.criadoEm)}</td>
-              </tr>
-            ))}
-            {contratos.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-neutral-400">
-                  Nenhum contrato ainda.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+      <ListaContratos contratos={contratos} statusInicial={status ?? "todos"} />
     </div>
   );
 }

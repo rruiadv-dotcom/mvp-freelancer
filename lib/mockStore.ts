@@ -194,6 +194,7 @@ interface Persistencia {
   listClientes(): Promise<Cliente[]>;
   getCliente(id: string): Promise<Cliente | undefined>;
   salvarCliente(c: Cliente): Promise<void>;
+  excluirCliente(id: string): Promise<void>;
   listContratos(): Promise<Contrato[]>;
   getContrato(id: string): Promise<Contrato | undefined>;
   salvarContrato(c: Contrato): Promise<void>;
@@ -563,6 +564,10 @@ const persistenciaMemoria: Persistencia = {
     if (i >= 0) memoria.clientes[i] = c;
     else memoria.clientes.unshift(c);
   },
+  async excluirCliente(id) {
+    const i = memoria.clientes.findIndex((c) => c.id === id);
+    if (i !== -1) memoria.clientes.splice(i, 1);
+  },
   async listContratos() {
     return memoria.contratos;
   },
@@ -648,6 +653,9 @@ function criarPersistenciaFirestore(tenantId: string): Persistencia {
     },
     async salvarCliente(c) {
       await base.collection("clientes").doc(c.id).set(c);
+    },
+    async excluirCliente(id) {
+      await base.collection("clientes").doc(id).delete();
     },
     async listContratos() {
       const snap = await base.collection("contratos").get();
@@ -827,6 +835,24 @@ export async function atualizarPrestador(dados: {
   };
   await p.salvarPrestador(atualizado);
   return atualizado;
+}
+
+/**
+ * Quais dados cadastrais do prestador ainda faltam. Esses campos entram
+ * direto no texto do contrato e do recibo (qualificação das partes), e
+ * antes só eram cobrados dentro de /configuracoes — tela em que um
+ * workspace novo normalmente nunca entra. Agora o aviso é mostrado no
+ * momento em que a falta importa (ver AvisoCadastroIncompleto).
+ */
+export function camposCadastraisFaltando(prestador: Prestador): string[] {
+  const faltando: string[] = [];
+  if (!prestador.nome?.trim() || prestador.nome.trim() === "Meu negócio") {
+    faltando.push("seu nome ou razão social");
+  }
+  if (!prestador.cpf?.trim() && !prestador.cnpjMei?.trim()) faltando.push("CPF ou CNPJ");
+  if (!prestador.cidade?.trim()) faltando.push("cidade");
+  if (!prestador.uf?.trim()) faltando.push("UF");
+  return faltando;
 }
 
 export async function listContratos(): Promise<Contrato[]> {
@@ -1095,6 +1121,75 @@ export async function criarCliente(dados: {
   };
   await p.salvarCliente(novo);
   return novo;
+}
+
+/**
+ * Corrige os dados de um cliente já cadastrado. Sem isto, um telefone
+ * digitado errado no cadastro deixava todos os atalhos de WhatsApp
+ * daquele cliente quebrados para sempre — não havia nenhuma tela de
+ * edição no app.
+ *
+ * O nome também é propagado para os contratos e faturas existentes, que
+ * guardam uma cópia de `clienteNome` para exibição.
+ */
+export async function atualizarCliente(
+  id: string,
+  dados: { nome: string; documento: string; email: string; telefone?: string }
+): Promise<Cliente> {
+  const p = await persistencia();
+  const atual = await p.getCliente(id);
+  if (!atual) throw new Error("Cliente não encontrado");
+
+  const atualizado: Cliente = {
+    ...atual,
+    nome: exigirTexto(dados.nome, "nome do cliente"),
+    documento: dados.documento?.trim() || "—",
+    email: dados.email?.trim() || "—",
+    telefone: dados.telefone?.trim() || undefined,
+  };
+  await p.salvarCliente(atualizado);
+
+  if (atualizado.nome !== atual.nome) {
+    const [contratos, faturas] = await Promise.all([
+      p.listContratos(),
+      p.listFaturas(),
+    ]);
+    await Promise.all([
+      ...contratos
+        .filter((c) => c.clienteId === id)
+        .map((c) => p.salvarContrato({ ...c, clienteNome: atualizado.nome })),
+      ...faturas
+        .filter((f) => contratos.some((c) => c.id === f.contratoId && c.clienteId === id))
+        .map((f) => p.salvarFatura({ ...f, clienteNome: atualizado.nome })),
+    ]);
+  }
+
+  return atualizado;
+}
+
+/**
+ * Exclui um cliente — só quando ele não tem nenhum contrato ou orçamento
+ * ligado a ele. Apagar um cliente com histórico deixaria contratos e
+ * faturas órfãos (e o histórico é justamente a prova do serviço
+ * prestado), então nesses casos o app recusa e explica.
+ */
+export async function excluirCliente(id: string): Promise<void> {
+  const p = await persistencia();
+  const cliente = await p.getCliente(id);
+  if (!cliente) throw new Error("Cliente não encontrado");
+
+  const [contratos, propostas] = await Promise.all([
+    p.listContratos(),
+    p.listPropostas(),
+  ]);
+  const temContrato = contratos.some((c) => c.clienteId === id);
+  const temProposta = propostas.some((pr) => pr.clienteId === id);
+  if (temContrato || temProposta) {
+    throw new Error(
+      "Este cliente tem contratos ou orçamentos no histórico e por isso não pode ser excluído. Você pode corrigir os dados dele."
+    );
+  }
+  await p.excluirCliente(id);
 }
 
 export async function criarContrato(dados: {
@@ -1392,6 +1487,7 @@ export async function criarProposta(dados: {
   formaPagamento: string;
   dataAgendada?: string;
   horaAgendada?: string;
+  respostasQuestionario?: Record<string, string>;
 }): Promise<Proposta> {
   const p = await persistencia();
   const prestador = await p.getPrestador();
@@ -1409,6 +1505,7 @@ export async function criarProposta(dados: {
     prazoDias: validarPrazo(dados.prazoDias),
     formaPagamento: dados.formaPagamento,
     status: "enviada",
+    respostasQuestionario: dados.respostasQuestionario,
     linkPropostaToken: gerarToken(),
     dataAgendada: dados.dataAgendada,
     horaAgendada: dados.horaAgendada,
@@ -1434,6 +1531,7 @@ export async function atualizarProposta(
     formaPagamento: string;
     dataAgendada?: string;
     horaAgendada?: string;
+    respostasQuestionario?: Record<string, string>;
   }
 ): Promise<Proposta> {
   const p = await persistencia();
@@ -1454,6 +1552,8 @@ export async function atualizarProposta(
     valor: validarValor(dados.valor),
     prazoDias: validarPrazo(dados.prazoDias),
     formaPagamento: dados.formaPagamento,
+    respostasQuestionario:
+      dados.respostasQuestionario ?? proposta.respostasQuestionario,
     dataAgendada: dados.dataAgendada,
     horaAgendada: dados.dataAgendada ? dados.horaAgendada : undefined,
     atualizadoEm: new Date().toISOString(),
@@ -1613,6 +1713,11 @@ export async function gerarContratoDaProposta(
     status: "rascunho",
     dataAgendada: proposta.dataAgendada,
     horaAgendada: proposta.horaAgendada,
+    // Propaga o detalhamento respondido no orçamento — antes ele se
+    // perdia aqui, e quem seguia o caminho recomendado (orçamento ->
+    // contrato) acabava com um contrato mais pobre do que quem criava o
+    // contrato direto, sem nunca saber que faltou algo.
+    respostasQuestionario: proposta.respostasQuestionario,
   });
   await p.salvarContrato(contrato);
 

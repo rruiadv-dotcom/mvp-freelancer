@@ -9,7 +9,27 @@ import { useEffect, useRef, useState } from "react";
  * Edge; em navegadores sem suporte (ex.: Firefox), `suportado` vem
  * `false` e o componente que usa o hook deve simplesmente esconder o
  * botão de microfone.
+ *
+ * Erros são DEVOLVIDOS em português, não engolidos: antes, negar o
+ * microfone (ou estar sem internet) apenas desligava o estado "ouvindo",
+ * então a pessoa tocava no botão, nada acontecia e não havia nenhuma
+ * explicação na tela — para um público que depende da voz, isso derrubava
+ * a funcionalidade principal do app sem deixar pista do motivo.
  */
+
+const MENSAGEM_ERRO: Record<string, string> = {
+  "not-allowed":
+    "O microfone está bloqueado para este site. Toque no cadeado ao lado do endereço e permita o microfone.",
+  "service-not-allowed":
+    "O microfone está bloqueado para este site. Toque no cadeado ao lado do endereço e permita o microfone.",
+  "audio-capture":
+    "Não encontrei um microfone neste aparelho. Confira se ele está conectado e liberado.",
+  network:
+    "O reconhecimento de voz precisa de internet e a conexão falhou. Você pode digitar normalmente.",
+  "no-speech": "Não consegui ouvir nada. Toque de novo e fale mais perto do aparelho.",
+  aborted: "A gravação foi interrompida. Toque para tentar de novo.",
+};
+
 export function useReconhecimentoVoz() {
   // Calculado uma vez, na primeira renderização no cliente (o initializer
   // do useState não roda no servidor). Evita ter que chamar setState de
@@ -19,7 +39,11 @@ export function useReconhecimentoVoz() {
     return Boolean(window.SpeechRecognition ?? window.webkitSpeechRecognition);
   });
   const [ouvindo, setOuvindo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
+  // Marca se a fala chegou a ser reconhecida nesta gravação — serve para
+  // avisar "não ouvi nada" quando a gravação termina sem resultado.
+  const capturouRef = useRef(false);
 
   useEffect(() => {
     if (!suportado) return;
@@ -42,21 +66,49 @@ export function useReconhecimentoVoz() {
     const recognition = recognitionRef.current;
     if (!recognition) return;
 
+    setErro(null);
+    capturouRef.current = false;
+
     recognition.onresult = (event) => {
       const ultimo = event.results[event.results.length - 1];
       const texto = ultimo?.[0]?.transcript ?? "";
-      if (texto) aoReconhecer(texto);
+      if (texto) {
+        capturouRef.current = true;
+        aoReconhecer(texto);
+      }
     };
-    recognition.onend = () => setOuvindo(false);
-    recognition.onerror = () => setOuvindo(false);
+    recognition.onend = () => {
+      setOuvindo(false);
+      if (!capturouRef.current) {
+        setErro((atual) => atual ?? MENSAGEM_ERRO["no-speech"]);
+      }
+    };
+    recognition.onerror = (event) => {
+      setOuvindo(false);
+      const codigo = (event as unknown as { error?: string })?.error ?? "";
+      setErro(
+        MENSAGEM_ERRO[codigo] ??
+          "Não consegui usar o microfone agora. Você pode digitar normalmente."
+      );
+    };
 
-    setOuvindo(true);
-    recognition.start();
+    try {
+      setOuvindo(true);
+      recognition.start();
+    } catch {
+      // start() lança se já houver uma gravação em andamento.
+      setOuvindo(false);
+      setErro("Já existe uma gravação em andamento. Espere um instante e tente de novo.");
+    }
   }
 
   function parar() {
     recognitionRef.current?.stop();
   }
 
-  return { suportado, ouvindo, ouvir, parar };
+  function limparErro() {
+    setErro(null);
+  }
+
+  return { suportado, ouvindo, erro, ouvir, parar, limparErro };
 }

@@ -15,6 +15,7 @@ export async function criarPropostaAction(dados: {
   formaPagamento: string;
   dataAgendada?: string;
   horaAgendada?: string;
+  respostasQuestionario?: Record<string, string>;
 }): Promise<Proposta> {
   const proposta = await criarProposta(dados);
   revalidatePath("/propostas");

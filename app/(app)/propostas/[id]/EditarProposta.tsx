@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { QuestionarioPersonalizacao } from "@/components/QuestionarioPersonalizacao";
 import { SeletorDataHoraAgenda } from "@/components/SeletorDataHoraAgenda";
 import { ItemAgenda, Proposta } from "@/lib/types";
 import { diasEntreHojeE } from "@/lib/agendaUtil";
@@ -30,6 +31,9 @@ export function EditarProposta({
   const [formaPagamento, setFormaPagamento] = useState(proposta.formaPagamento);
   const [dataAgendada, setDataAgendada] = useState(proposta.dataAgendada ?? "");
   const [horaAgendada, setHoraAgendada] = useState(proposta.horaAgendada ?? "");
+  const [respostasQuestionario, setRespostasQuestionario] = useState<
+    Record<string, string>
+  >(proposta.respostasQuestionario ?? {});
 
   function salvar() {
     setErro(null);
@@ -45,6 +49,7 @@ export function EditarProposta({
           formaPagamento: formaPagamento.trim(),
           dataAgendada: dataAgendada || undefined,
           horaAgendada: dataAgendada ? horaAgendada || undefined : undefined,
+          respostasQuestionario,
         });
         setEditando(false);
         router.refresh();
@@ -152,6 +157,14 @@ export function EditarProposta({
           />
         </div>
       </div>
+
+      <QuestionarioPersonalizacao
+        categoria={proposta.categoria}
+        respostas={respostasQuestionario}
+        onChange={(chave, valor) =>
+          setRespostasQuestionario((atual) => ({ ...atual, [chave]: valor }))
+        }
+      />
 
       {erro && <p className="text-sm text-red-600">{erro}</p>}
 

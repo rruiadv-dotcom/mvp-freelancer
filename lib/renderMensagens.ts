@@ -48,6 +48,12 @@ export function mensagemContratoPronto(
   return `Oi, ${contrato.clienteNome}! Seu contrato de "${contrato.titulo}" já está pronto. É só abrir o link e assinar, leva menos de 1 minuto: ${linkCompleto}`;
 }
 
+export function mensagemCopiaContrato(
+  contrato: Pick<Contrato, "clienteNome" | "titulo">
+): string {
+  return `Oi, ${contrato.clienteNome}! Segue a cópia do contrato assinado de "${contrato.titulo}", com o registro da assinatura. Vou anexar o arquivo aqui em seguida.`;
+}
+
 export function mensagemServicoConcluido(
   contrato: Pick<Contrato, "clienteNome" | "titulo">
 ): string {

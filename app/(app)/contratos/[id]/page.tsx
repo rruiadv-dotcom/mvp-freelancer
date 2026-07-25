@@ -3,6 +3,7 @@ import { PageHeader, formatBRL, formatDataCurta } from "@/components/SummaryCard
 import { StatusContratoBadge } from "@/components/StatusBadge";
 import { getCliente, getContrato } from "@/lib/mockStore";
 import { formatDataLonga } from "@/lib/agendaUtil";
+import { AcoesDocumento } from "./AcoesDocumento";
 import { AgendamentoContrato } from "./AgendamentoContrato";
 import { ContratoAcoes } from "./ContratoAcoes";
 import { EditarContrato } from "./EditarContrato";
@@ -21,25 +22,76 @@ export default async function ContratoDetalhePage({
 
   return (
     <div>
-      <PageHeader
-        title={contrato.titulo}
-        description={`Cliente: ${contrato.clienteNome} · Criado em ${formatDataCurta(
-          contrato.criadoEm
-        )}`}
-        action={<StatusContratoBadge status={contrato.status} />}
-      />
+      <div className="print:hidden">
+        <PageHeader
+          title={contrato.titulo}
+          description={`Cliente: ${contrato.clienteNome} · Criado em ${formatDataCurta(
+            contrato.criadoEm
+          )}`}
+          action={<StatusContratoBadge status={contrato.status} />}
+        />
+        <div className="mb-4">
+          <AcoesDocumento contrato={contrato} clienteTelefone={cliente?.telefone} />
+        </div>
+      </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <div className="rounded-xl border border-neutral-200 bg-white p-5">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px] print:block">
+        {/* Este bloco é o que sai no papel / PDF (ver AcoesDocumento). */}
+        <div className="rounded-xl border border-neutral-200 bg-white p-5 print:border-0 print:p-0">
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500 print:hidden">
             Texto do contrato
           </p>
           <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-neutral-800">
             {contrato.textoContrato}
           </pre>
+
+          {contrato.assinatura && (
+            <div className="mt-8 border-t border-neutral-300 pt-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                Registro da assinatura eletrônica
+              </p>
+              <dl className="mt-2 grid gap-x-6 gap-y-1 text-xs text-neutral-700 sm:grid-cols-2">
+                <div className="flex gap-1">
+                  <dt className="text-neutral-500">Assinado por:</dt>
+                  <dd className="font-medium">{contrato.assinatura.nomeDeclarado}</dd>
+                </div>
+                <div className="flex gap-1">
+                  <dt className="text-neutral-500">Documento:</dt>
+                  <dd className="font-medium">
+                    {contrato.assinatura.documentoDeclarado}
+                  </dd>
+                </div>
+                <div className="flex gap-1">
+                  <dt className="text-neutral-500">E-mail:</dt>
+                  <dd className="font-medium">{contrato.assinatura.emailDeclarado}</dd>
+                </div>
+                <div className="flex gap-1">
+                  <dt className="text-neutral-500">Data e hora:</dt>
+                  <dd className="font-medium">
+                    {new Intl.DateTimeFormat("pt-BR", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    }).format(new Date(contrato.assinatura.dataHoraISO))}
+                  </dd>
+                </div>
+                <div className="flex gap-1">
+                  <dt className="text-neutral-500">IP de origem:</dt>
+                  <dd className="font-medium">{contrato.assinatura.ip}</dd>
+                </div>
+              </dl>
+              <p className="mt-2 break-all text-[11px] text-neutral-500">
+                Impressão digital do documento (SHA-256):{" "}
+                {contrato.assinatura.hashDocumento}
+              </p>
+              <p className="mt-2 text-[11px] text-neutral-400">
+                Assinatura eletrônica simples, nos termos da Lei 14.063/2020 e da
+                Medida Provisória 2.200-2/2001.
+              </p>
+            </div>
+          )}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="space-y-4 print:hidden">
           <div className="rounded-xl border border-neutral-200 bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
               Resumo

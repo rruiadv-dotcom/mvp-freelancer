@@ -2,21 +2,42 @@ import Link from "next/link";
 import { PageHeader, SummaryCard, formatBRL } from "@/components/SummaryCard";
 import { StatusContratoBadge } from "@/components/StatusBadge";
 import {
+  camposCadastraisFaltando,
+  getPrestadorAtual,
   getResumoPainel,
   listAgenda,
+  listClientes,
   listContratos,
   listFaturas,
+  listPropostas,
 } from "@/lib/mockStore";
 import { LABEL_PERIODO, classificarData } from "@/lib/agendaUtil";
+import { montarPendencias } from "@/lib/pendencias";
 import { Faturamento } from "./Faturamento";
+import { PrecisaDeVoce } from "./PrecisaDeVoce";
+import { PrimeirosPassos } from "./PrimeirosPassos";
 
 export default async function PainelPage() {
-  const [resumo, contratos, itensAgenda, faturas] = await Promise.all([
-    getResumoPainel(),
-    listContratos(),
-    listAgenda(),
-    listFaturas(),
-  ]);
+  const [resumo, contratos, itensAgenda, faturas, propostas, clientes, prestador] =
+    await Promise.all([
+      getResumoPainel(),
+      listContratos(),
+      listAgenda(),
+      listFaturas(),
+      listPropostas(),
+      listClientes(),
+      getPrestadorAtual(),
+    ]);
+
+  // Workspace ainda sem nada: em vez da tela de zeros, mostra o roteiro
+  // dos primeiros passos (ver PrimeirosPassos.tsx).
+  const workspaceVazio =
+    contratos.length === 0 &&
+    propostas.length === 0 &&
+    clientes.length === 0 &&
+    faturas.length === 0;
+  const faltandoCadastro = camposCadastraisFaltando(prestador);
+  const pendencias = montarPendencias({ contratos, propostas, faturas });
   const recentes = contratos.slice(0, 5);
   const faturasPagas = faturas.filter((f) => f.status === "paga");
   const hoje = new Date();
@@ -37,6 +58,12 @@ export default async function PainelPage() {
 
   return (
     <div>
+      {workspaceVazio ? (
+        <PrimeirosPassos cadastroCompleto={faltandoCadastro.length === 0} />
+      ) : (
+        <PrecisaDeVoce pendencias={pendencias} />
+      )}
+
       <PageHeader
         title="Painel"
         description="Visão geral dos seus combinados e recebimentos."
@@ -76,16 +103,26 @@ export default async function PainelPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <SummaryCard label="Contratos ativos" value={String(resumo.contratosAtivos)} />
+        <SummaryCard
+          label="Contratos ativos"
+          value={String(resumo.contratosAtivos)}
+          href="/contratos?status=ativos"
+        />
         <SummaryCard
           label="Aguardando assinatura"
           value={String(resumo.aguardandoAssinatura)}
+          href="/contratos?status=aguardando_assinatura"
         />
         <SummaryCard
           label="Orçamentos em aberto"
           value={String(resumo.propostasEmAberto)}
+          href="/propostas?status=enviada"
         />
-        <SummaryCard label="Faturas emitidas" value={String(resumo.faturasEmitidas)} />
+        <SummaryCard
+          label="Faturas emitidas"
+          value={String(resumo.faturasEmitidas)}
+          href="/faturas"
+        />
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-2">
