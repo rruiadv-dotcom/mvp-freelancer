@@ -21,6 +21,36 @@ export interface PerguntaQuestionario {
   placeholder?: string;
 }
 
+/**
+ * CAMADA 1 — perguntas que valem para qualquer serviço. Ficam separadas
+ * das específicas para que criar uma categoria nova não exija reescrever
+ * o questionário inteiro do zero (era o que acontecia antes: cada
+ * categoria tinha uma lista isolada e nada em comum).
+ */
+export const PERGUNTAS_COMUNS: PerguntaQuestionario[] = [
+  {
+    chave: "ondeSeraFeito",
+    pergunta: "Onde o serviço será feito?",
+    placeholder: "Ex.: no endereço do cliente, no meu ateliê, online",
+  },
+  {
+    chave: "oQueNaoEstaIncluido",
+    pergunta: "O que NÃO está incluído no valor?",
+    placeholder: "Ex.: material, deslocamento fora da cidade",
+  },
+  {
+    chave: "materiaisPorContaDe",
+    pergunta: "Material e insumos ficam por conta de quem?",
+    placeholder: "Ex.: por conta do prestador",
+  },
+  {
+    chave: "garantia",
+    pergunta: "Tem garantia? De quanto tempo?",
+    placeholder: "Ex.: 90 dias para o serviço executado",
+  },
+];
+
+/** CAMADA 2 — perguntas específicas de cada categoria. */
 export const PERGUNTAS_POR_CATEGORIA: Record<CategoriaServico, PerguntaQuestionario[]> = {
   jardinagem: [
     { chave: "areaAproximada", pergunta: "Tamanho aproximado da área", placeholder: "Ex.: 200 m²" },
@@ -33,11 +63,6 @@ export const PERGUNTAS_POR_CATEGORIA: Record<CategoriaServico, PerguntaQuestiona
       chave: "frequencia",
       pergunta: "É um serviço único ou recorrente?",
       placeholder: "Ex.: único, ou mensal, quinzenal...",
-    },
-    {
-      chave: "materiaisPorContaDe",
-      pergunta: "Materiais e insumos (adubo, mudas etc.) ficam por conta de quem?",
-      placeholder: "Ex.: por conta do prestador",
     },
   ],
   design: [
@@ -116,6 +141,177 @@ export const PERGUNTAS_POR_CATEGORIA: Record<CategoriaServico, PerguntaQuestiona
       placeholder: "Ex.: incluso no valor",
     },
   ],
+  obras_reformas: [
+    {
+      chave: "comodosArea",
+      pergunta: "Quais cômodos ou que área serão trabalhados?",
+      placeholder: "Ex.: cozinha e banheiro, cerca de 30 m²",
+    },
+    {
+      chave: "etapas",
+      pergunta: "Quais etapas fazem parte do serviço?",
+      placeholder: "Ex.: quebra, hidráulica, assentamento e rejunte",
+    },
+    {
+      chave: "entulho",
+      pergunta: "A retirada de entulho está incluída?",
+      placeholder: "Ex.: sim, com uma caçamba",
+    },
+    {
+      chave: "horarioTrabalho",
+      pergunta: "Em que dias e horários a obra será feita?",
+      placeholder: "Ex.: de segunda a sexta, das 8h às 17h",
+    },
+  ],
+  assistencia_tecnica: [
+    {
+      chave: "equipamento",
+      pergunta: "Qual equipamento será atendido (marca e modelo)?",
+      placeholder: "Ex.: geladeira Brastemp BRM44",
+    },
+    {
+      chave: "problemaRelatado",
+      pergunta: "Qual o problema relatado pelo cliente?",
+      placeholder: "Ex.: não gela e faz barulho",
+    },
+    {
+      chave: "pecasInclusas",
+      pergunta: "As peças de reposição estão incluídas no valor?",
+      placeholder: "Ex.: não, cobradas à parte mediante aprovação",
+    },
+    {
+      chave: "localAtendimento",
+      pergunta: "O atendimento é no local ou o equipamento vai para a oficina?",
+      placeholder: "Ex.: retirada e devolução inclusas",
+    },
+  ],
+  limpeza_domestica: [
+    {
+      chave: "tipoLimpeza",
+      pergunta: "Que tipo de limpeza é?",
+      placeholder: "Ex.: faxina pesada, pós-obra, manutenção semanal",
+    },
+    {
+      chave: "tamanhoImovel",
+      pergunta: "Tamanho do imóvel (cômodos, banheiros, andares)?",
+      placeholder: "Ex.: 3 quartos, 2 banheiros, 1 andar",
+    },
+    {
+      chave: "produtosEquipamentos",
+      pergunta: "Produtos e equipamentos são de quem?",
+      placeholder: "Ex.: fornecidos pelo contratante",
+    },
+    {
+      chave: "frequencia",
+      pergunta: "É um serviço único ou recorrente?",
+      placeholder: "Ex.: toda semana, às terças",
+    },
+  ],
+  beleza_estetica: [
+    {
+      chave: "procedimentos",
+      pergunta: "Quais procedimentos estão incluídos?",
+      placeholder: "Ex.: corte, escova e hidratação",
+    },
+    {
+      chave: "duracaoSessao",
+      pergunta: "Duração aproximada e quantidade de sessões",
+      placeholder: "Ex.: 2h por sessão, pacote de 4",
+    },
+    {
+      chave: "localAtendimentoBeleza",
+      pergunta: "O atendimento é no salão ou a domicílio?",
+      placeholder: "Ex.: a domicílio, dentro da cidade",
+    },
+    {
+      chave: "politicaRemarcacao",
+      pergunta: "Qual a regra para desmarcar ou remarcar?",
+      placeholder: "Ex.: avisar com 24h de antecedência",
+    },
+  ],
+  fotografia_eventos: [
+    {
+      chave: "tipoEvento",
+      pergunta: "Qual o tipo e o local do evento?",
+      placeholder: "Ex.: casamento, chácara em Itu",
+    },
+    {
+      chave: "horasCobertura",
+      pergunta: "Quantas horas de cobertura estão incluídas?",
+      placeholder: "Ex.: 6 horas corridas",
+    },
+    {
+      chave: "entregaMaterial",
+      pergunta: "O que será entregue e em quanto tempo?",
+      placeholder: "Ex.: 300 fotos tratadas em até 30 dias",
+    },
+    {
+      chave: "direitoImagem",
+      pergunta: "O prestador pode usar o material no portfólio?",
+      placeholder: "Ex.: sim, exceto fotos com crianças",
+    },
+  ],
+  transporte_fretes: [
+    {
+      chave: "origemDestino",
+      pergunta: "Origem e destino",
+      placeholder: "Ex.: da Vila Mariana para Guarulhos",
+    },
+    {
+      chave: "oQueSeraTransportado",
+      pergunta: "O que será transportado (volume e peso aproximados)?",
+      placeholder: "Ex.: mudança de apartamento de 2 quartos",
+    },
+    {
+      chave: "ajudantes",
+      pergunta: "Carga e descarga incluem ajudantes?",
+      placeholder: "Ex.: sim, 2 ajudantes inclusos",
+    },
+    {
+      chave: "seguroCarga",
+      pergunta: "Há seguro ou limite de responsabilidade pela carga?",
+      placeholder: "Ex.: cobertura até R$ 5.000",
+    },
+  ],
+  saude_bem_estar: [
+    {
+      chave: "tipoAtendimento",
+      pergunta: "Qual o tipo de atendimento?",
+      placeholder: "Ex.: personal training, 3x por semana",
+    },
+    {
+      chave: "quantidadeSessoes",
+      pergunta: "Quantas sessões e com que duração?",
+      placeholder: "Ex.: 12 sessões de 50 minutos",
+    },
+    {
+      chave: "localAtendimentoSaude",
+      pergunta: "Onde acontece o atendimento?",
+      placeholder: "Ex.: na academia do cliente",
+    },
+    {
+      chave: "avaliacaoInicial",
+      pergunta: "Há avaliação inicial ou plano individual incluído?",
+      placeholder: "Ex.: sim, avaliação na primeira sessão",
+    },
+  ],
+  outro: [
+    {
+      chave: "comoSeraFeito",
+      pergunta: "Como o serviço será executado, passo a passo?",
+      placeholder: "Descreva as etapas principais",
+    },
+    {
+      chave: "oQueSeraEntregue",
+      pergunta: "O que exatamente será entregue ao final?",
+      placeholder: "Ex.: peça pronta, relatório, equipamento instalado",
+    },
+    {
+      chave: "condicoesEspeciais",
+      pergunta: "Alguma condição combinada que precise ficar registrada?",
+      placeholder: "Ex.: reajuste, multa por atraso, exclusividade",
+    },
+  ],
 };
 
 // Monta o bloco de texto ("- pergunta: resposta") a partir das respostas
@@ -127,7 +323,10 @@ export function montarDetalhesTexto(
   respostas: Record<string, string> | undefined
 ): string {
   if (!respostas) return "";
-  const perguntas = PERGUNTAS_POR_CATEGORIA[categoria] ?? [];
+  const perguntas = [
+    ...(PERGUNTAS_POR_CATEGORIA[categoria] ?? []),
+    ...PERGUNTAS_COMUNS,
+  ];
   const linhas = perguntas
     .map((p) => {
       const resposta = respostas[p.chave]?.trim();

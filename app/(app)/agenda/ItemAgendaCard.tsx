@@ -144,7 +144,7 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
             href={linkWhatsApp(mensagem, item.clienteTelefone)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-md border border-emerald-600 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+            className="inline-flex min-h-[40px] items-center gap-1 rounded-md border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
           >
             <span aria-hidden>📱</span> Enviar lembrete
           </a>
@@ -153,7 +153,7 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
         {item.origem === "contrato" && item.contratoId && (
           <Link
             href={`/contratos/${item.contratoId}`}
-            className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+            className="min-h-[40px] rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
           >
             Ver contrato
           </Link>
@@ -163,13 +163,13 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
           <>
             <button
               onClick={() => setEditando(true)}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+              className="min-h-[40px] rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
             >
               Editar
             </button>
             <button
               onClick={() => setConfirmandoExclusao(true)}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+              className="min-h-[40px] rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
             >
               Excluir
             </button>
@@ -181,14 +181,14 @@ export function ItemAgendaCard({ item }: { item: ItemAgenda }) {
             <button
               disabled={isPending}
               onClick={excluir}
-              className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
             >
               Confirmar exclusão
             </button>
             <button
               disabled={isPending}
               onClick={() => setConfirmandoExclusao(false)}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+              className="min-h-[40px] rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
             >
               Cancelar
             </button>

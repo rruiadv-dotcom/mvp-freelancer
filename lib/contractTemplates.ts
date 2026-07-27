@@ -55,8 +55,10 @@ quaisquer dúvidas oriundas deste contrato, com renúncia a qualquer outro,
 por mais privilegiado que seja.
 
 E por estarem assim justas e contratadas, as partes assinam o presente
-instrumento eletronicamente, nos termos da Lei 14.063/2020 e da Medida
-Provisória 2.200-2/2001.
+instrumento eletronicamente, reconhecendo a validade da assinatura
+eletrônica aqui empregada, nos termos do art. 10, § 2º, da Medida
+Provisória 2.200-2/2001 e dos arts. 107 e 219 do Código Civil, e
+declarando aceitá-la como válida entre si para todos os fins.
 
 {{data_hoje}}
 `;
@@ -123,7 +125,73 @@ export const CONTRACT_TEMPLATES: ContractTemplate[] = [
     descricaoCurta: "Aulas particulares presenciais ou online, avulsas ou em pacote.",
     corpo: cabecalho("aulas particulares") + CLAUSULAS_PADRAO,
   },
+  {
+    id: "obras_reformas",
+    categoria: "obras_reformas",
+    nome: "Obras e reformas",
+    descricaoCurta:
+      "Pedreiro, pintor, elétrica, hidráulica, gesso, telhado, pequenos reparos.",
+    corpo: cabecalho("serviços de obra e reforma") + CLAUSULAS_PADRAO,
+  },
+  {
+    id: "assistencia_tecnica",
+    categoria: "assistencia_tecnica",
+    nome: "Assistência técnica / manutenção",
+    descricaoCurta:
+      "Conserto de eletrodomésticos, informática, celular, ar-condicionado, máquinas.",
+    corpo: cabecalho("serviços de assistência técnica") + CLAUSULAS_PADRAO,
+  },
+  {
+    id: "limpeza_domestica",
+    categoria: "limpeza_domestica",
+    nome: "Limpeza e serviços domésticos",
+    descricaoCurta: "Diarista, faxina pesada, pós-obra, passadoria, organização.",
+    corpo: cabecalho("serviços de limpeza") + CLAUSULAS_PADRAO,
+  },
+  {
+    id: "beleza_estetica",
+    categoria: "beleza_estetica",
+    nome: "Beleza e estética",
+    descricaoCurta: "Cabelo, unhas, maquiagem, sobrancelha, depilação, estética.",
+    corpo: cabecalho("serviços de beleza e estética") + CLAUSULAS_PADRAO,
+  },
+  {
+    id: "fotografia_eventos",
+    categoria: "fotografia_eventos",
+    nome: "Fotografia e eventos",
+    descricaoCurta: "Fotografia, filmagem, festas, buffet, DJ, decoração, cerimonial.",
+    corpo: cabecalho("serviços de fotografia e eventos") + CLAUSULAS_PADRAO,
+  },
+  {
+    id: "transporte_fretes",
+    categoria: "transporte_fretes",
+    nome: "Transporte e fretes",
+    descricaoCurta: "Frete, mudança, carreto, entregas, motorista particular.",
+    corpo: cabecalho("serviços de transporte e frete") + CLAUSULAS_PADRAO,
+  },
+  {
+    id: "saude_bem_estar",
+    categoria: "saude_bem_estar",
+    nome: "Saúde e bem-estar",
+    descricaoCurta:
+      "Personal trainer, massagem, nutrição, fisioterapia, cuidador, terapias.",
+    corpo: cabecalho("serviços de saúde e bem-estar") + CLAUSULAS_PADRAO,
+  },
+  {
+    // Coringa: cobre qualquer profissão que ainda não tenha modelo
+    // próprio (costureira, confeiteiro, montador de móveis, chaveiro,
+    // técnico agrícola...). Sem ele, o app só servia a seis profissões.
+    id: "outro",
+    categoria: "outro",
+    nome: "Outro serviço",
+    descricaoCurta:
+      "Qualquer serviço não listado acima — o contrato se adapta ao que você descrever.",
+    corpo: cabecalho("prestação de serviços") + CLAUSULAS_PADRAO,
+  },
 ];
+
+// Modelo usado quando nenhum outro se aplica (ver getTemplateById).
+export const TEMPLATE_PADRAO_ID = "outro";
 
 export function getTemplateById(id: string): ContractTemplate | undefined {
   return CONTRACT_TEMPLATES.find((t) => t.id === id);

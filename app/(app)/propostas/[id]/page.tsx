@@ -39,8 +39,10 @@ export default async function PropostaDetalhePage({
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
-        <div className="rounded-xl border border-neutral-200 bg-white p-5">
+      {/* Mesma inversão da página de contrato: no celular, primeiro as ações
+          (enviar no WhatsApp, gerar contrato), depois o texto da proposta. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_300px]">
+        <div className="order-2 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 lg:order-1">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500">
             O que foi proposto
           </p>
@@ -49,7 +51,7 @@ export default async function PropostaDetalhePage({
           </p>
         </div>
 
-        <aside className="space-y-4">
+        <aside className="order-1 space-y-4 lg:order-2">
           <div className="rounded-xl border border-neutral-200 bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
               Resumo

@@ -4,6 +4,7 @@ import {
   Cliente,
   Compromisso,
   Contrato,
+  EventoAssinatura,
   Fatura,
   ItemAgenda,
   Prestador,
@@ -46,6 +47,17 @@ import { getTenantId, TENANT_DEMO_ID } from "./tenant";
  * uma implementação para cada modo.
  */
 
+// Prazo de validade do link público de assinatura, contado a partir do
+// envio (ou da reemissão). Ver enviarParaAssinatura/reemitirLinkAssinatura.
+export const DIAS_VALIDADE_LINK_ASSINATURA = 15;
+
+// Texto exato do aceite mostrado na tela de assinatura — guardado junto
+// com a assinatura (AssinaturaEletronica.termoAceito) para que mudanças
+// futuras na redação não apaguem o que a pessoa aceitou de fato.
+export const TERMO_ACEITE_ASSINATURA =
+  "Declaro que li o contrato acima, que os dados informados são meus e verdadeiros, " +
+  "e manifesto minha concordância com os termos, assinando eletronicamente este documento.";
+
 // IDs e tokens gerados com o gerador criptográfico do Node (crypto), e
 // não com Math.random(): os tokens viram links públicos de assinatura e
 // de proposta (documentos jurídicos e dados pessoais), então precisam
@@ -70,6 +82,13 @@ function dataDaquiA(dias: number): string {
   const mes = String(data.getMonth() + 1).padStart(2, "0");
   const dia = String(data.getDate()).padStart(2, "0");
   return `${ano}-${mes}-${dia}`;
+}
+
+function registrarEvento(
+  contrato: Contrato,
+  evento: EventoAssinatura
+): EventoAssinatura[] {
+  return [...(contrato.auditoriaAssinatura ?? []), evento];
 }
 
 // ---------------------------------------------------------------------
@@ -108,7 +127,7 @@ function renderizarTextoContrato(params: {
   formaPagamento: string;
   respostasQuestionario?: Record<string, string>;
 }): string {
-  const categoria = getTemplateById(params.templateId)?.categoria ?? "consultoria";
+  const categoria = getTemplateById(params.templateId)?.categoria ?? "outro";
   return renderContractText({
     templateId: params.templateId,
     prestadorNome: params.prestadorNome,
@@ -153,7 +172,7 @@ function montarContrato(params: {
     prestadorId: params.prestadorId,
     clienteId: params.clienteId,
     clienteNome: params.clienteNome,
-    categoria: getTemplateById(params.templateId)?.categoria ?? "consultoria",
+    categoria: getTemplateById(params.templateId)?.categoria ?? "outro",
     templateId: params.templateId,
     titulo: params.titulo,
     escopo: params.escopo,
@@ -264,15 +283,39 @@ function criarContratoSeed(params: {
 
   return {
     ...base,
+    // Mesmo nos dados de exemplo o hash é calculado de verdade sobre o
+    // texto do contrato: assim a página /verificar funciona na
+    // demonstração e o que se vê aqui é o mesmo que acontece em produção
+    // (antes era a string fixa "sha256:demo-...", que não verificava nada).
     assinatura: params.assinado
       ? {
           nomeDeclarado: params.clienteNome,
           documentoDeclarado: "—",
           emailDeclarado: "cliente@example.com",
           ip: "203.0.113.10",
+          navegador: "Mozilla/5.0 (dados de exemplo)",
+          termoAceito: TERMO_ACEITE_ASSINATURA,
           dataHoraISO: params.criadoEm,
-          hashDocumento: "sha256:demo-" + params.id,
+          hashDocumento:
+            "sha256:" +
+            createHash("sha256").update(base.textoContrato, "utf8").digest("hex"),
         }
+      : undefined,
+    auditoriaAssinatura: params.assinado
+      ? [
+          { tipo: "link_gerado" as const, dataHoraISO: params.criadoEm },
+          {
+            tipo: "link_aberto" as const,
+            dataHoraISO: params.criadoEm,
+            ip: "203.0.113.10",
+          },
+          {
+            tipo: "assinado" as const,
+            dataHoraISO: params.criadoEm,
+            ip: "203.0.113.10",
+            navegador: "Mozilla/5.0 (dados de exemplo)",
+          },
+        ]
       : undefined,
   };
 }
@@ -1302,11 +1345,92 @@ export async function enviarParaAssinatura(id: string): Promise<void> {
       "Só é possível enviar para assinatura um contrato em rascunho."
     );
   }
+  const agora = new Date();
   await p.salvarContrato({
     ...contrato,
     status: "aguardando_assinatura",
-    atualizadoEm: new Date().toISOString(),
+    linkAssinaturaExpiraEm: new Date(
+      agora.getTime() + DIAS_VALIDADE_LINK_ASSINATURA * 86400000
+    ).toISOString(),
+    auditoriaAssinatura: registrarEvento(contrato, {
+      tipo: "link_gerado",
+      dataHoraISO: agora.toISOString(),
+    }),
+    atualizadoEm: agora.toISOString(),
   });
+}
+
+/**
+ * Reemite o link público: gera um token NOVO (o anterior deixa de
+ * funcionar na hora) e reinicia o prazo de validade. É o caminho para
+ * quando o link expirou, ou quando o prestador desconfia que ele foi
+ * repassado para quem não devia.
+ */
+export async function reemitirLinkAssinatura(id: string): Promise<Contrato> {
+  const p = await persistencia();
+  const contrato = await p.getContrato(id);
+  if (!contrato) throw new Error("Contrato não encontrado");
+  if (contrato.assinatura) {
+    throw new Error("Este contrato já foi assinado — o link não pode ser reemitido.");
+  }
+  if (contrato.status !== "aguardando_assinatura") {
+    throw new Error("Só é possível reemitir o link de um contrato aguardando assinatura.");
+  }
+  const agora = new Date();
+  const atualizado: Contrato = {
+    ...contrato,
+    linkAssinaturaToken: gerarToken(),
+    linkAssinaturaExpiraEm: new Date(
+      agora.getTime() + DIAS_VALIDADE_LINK_ASSINATURA * 86400000
+    ).toISOString(),
+    auditoriaAssinatura: registrarEvento(contrato, {
+      tipo: "link_reemitido",
+      dataHoraISO: agora.toISOString(),
+    }),
+    atualizadoEm: agora.toISOString(),
+  };
+  await p.salvarContrato(atualizado);
+  return atualizado;
+}
+
+/**
+ * Registra que o link público foi ABERTO (quem, quando, de onde). É
+ * chamada uma vez por visita, pela própria página pública — ver
+ * app/assinar/[token]/RegistrarAbertura.tsx. Só registra enquanto o
+ * contrato ainda não foi assinado, e no máximo uma vez a cada 5 minutos
+ * por IP, para o histórico não virar ruído se a pessoa recarregar.
+ */
+export async function registrarAberturaLink(
+  token: string,
+  dados: { ip: string; navegador?: string }
+): Promise<void> {
+  const achado = await localizarContratoPorTokenGlobal(token);
+  if (!achado || achado.contrato.assinatura) return;
+
+  const agora = Date.now();
+  const jaRegistrado = (achado.contrato.auditoriaAssinatura ?? []).some(
+    (e) =>
+      e.tipo === "link_aberto" &&
+      e.ip === dados.ip &&
+      agora - +new Date(e.dataHoraISO) < 5 * 60 * 1000
+  );
+  if (jaRegistrado) return;
+
+  await achado.p.salvarContrato({
+    ...achado.contrato,
+    auditoriaAssinatura: registrarEvento(achado.contrato, {
+      tipo: "link_aberto",
+      dataHoraISO: new Date(agora).toISOString(),
+      ip: dados.ip,
+      navegador: dados.navegador,
+    }),
+  });
+}
+
+// O link expirou? (contratos antigos, sem prazo gravado, seguem válidos)
+export function linkAssinaturaExpirado(contrato: Contrato): boolean {
+  if (!contrato.linkAssinaturaExpiraEm) return false;
+  return +new Date(contrato.linkAssinaturaExpiraEm) < Date.now();
 }
 
 // Cria, muda ou remove a data (e hora) marcada na Agenda para um contrato
@@ -1334,6 +1458,7 @@ export async function assinarContrato(
     documentoDeclarado: string;
     emailDeclarado: string;
     ip: string;
+    navegador?: string;
   }
 ): Promise<Contrato> {
   const achado = await localizarContratoPorTokenGlobal(token);
@@ -1348,15 +1473,29 @@ export async function assinarContrato(
   if (achado.contrato.status !== "aguardando_assinatura") {
     throw new Error("Este contrato não está disponível para assinatura.");
   }
+  if (linkAssinaturaExpirado(achado.contrato)) {
+    throw new Error(
+      "O prazo deste link de assinatura venceu. Peça ao prestador para enviar um link novo."
+    );
+  }
 
+  const agora = new Date().toISOString();
   const atualizado: Contrato = {
     ...achado.contrato,
+    auditoriaAssinatura: registrarEvento(achado.contrato, {
+      tipo: "assinado",
+      dataHoraISO: agora,
+      ip: dados.ip,
+      navegador: dados.navegador,
+    }),
     assinatura: {
       nomeDeclarado: exigirTexto(dados.nomeDeclarado, "nome"),
       documentoDeclarado: exigirTexto(dados.documentoDeclarado, "documento"),
       emailDeclarado: exigirTexto(dados.emailDeclarado, "e-mail"),
       ip: dados.ip,
-      dataHoraISO: new Date().toISOString(),
+      navegador: dados.navegador,
+      termoAceito: TERMO_ACEITE_ASSINATURA,
+      dataHoraISO: agora,
       // Hash REAL (SHA-256) do texto do contrato no momento da assinatura
       // — é o que permite provar depois que o texto não mudou.
       hashDocumento:
@@ -1366,10 +1505,69 @@ export async function assinarContrato(
           .digest("hex"),
     },
     status: "assinado",
-    atualizadoEm: new Date().toISOString(),
+    atualizadoEm: agora,
   };
   await achado.p.salvarContrato(atualizado);
   return atualizado;
+}
+
+/**
+ * VERIFICAÇÃO PÚBLICA DE INTEGRIDADE (ver /verificar)
+ * ---------------------------------------------------------------------
+ * Recebe o hash impresso no documento, localiza o contrato assinado
+ * correspondente e RECALCULA o hash do texto guardado, comparando os
+ * dois. Serve para um terceiro (o cliente, um advogado, um juiz) conferir
+ * que o texto não foi alterado depois da assinatura, sem precisar de
+ * acesso ao app.
+ *
+ * Devolve de propósito apenas o mínimo necessário para a conferência —
+ * nunca o texto do contrato nem dados de contato das partes.
+ */
+export interface ResultadoVerificacao {
+  encontrado: boolean;
+  integro?: boolean;
+  tituloContrato?: string;
+  assinadoPor?: string;
+  documentoAssinante?: string;
+  dataHoraISO?: string;
+}
+
+export async function verificarDocumentoPorHash(
+  hashInformado: string
+): Promise<ResultadoVerificacao> {
+  const hash = hashInformado.trim().toLowerCase().replace(/^sha256:/, "");
+  if (hash.length < 16) return { encontrado: false };
+
+  let contrato: Contrato | undefined;
+
+  if (firebaseConfigurado()) {
+    const snap = await getDb()
+      .collectionGroup("contratos")
+      .where("assinatura.hashDocumento", "==", `sha256:${hash}`)
+      .limit(1)
+      .get();
+    contrato = snap.empty ? undefined : (snap.docs[0].data() as Contrato);
+  } else {
+    const todos = await persistenciaMemoria.listContratos();
+    contrato = todos.find(
+      (c) => c.assinatura?.hashDocumento?.toLowerCase() === `sha256:${hash}`
+    );
+  }
+
+  if (!contrato?.assinatura) return { encontrado: false };
+
+  const hashRecalculado = createHash("sha256")
+    .update(contrato.textoContrato, "utf8")
+    .digest("hex");
+
+  return {
+    encontrado: true,
+    integro: hashRecalculado === hash,
+    tituloContrato: contrato.titulo,
+    assinadoPor: contrato.assinatura.nomeDeclarado,
+    documentoAssinante: contrato.assinatura.documentoDeclarado,
+    dataHoraISO: contrato.assinatura.dataHoraISO,
+  };
 }
 
 /**
@@ -1497,7 +1695,7 @@ export async function criarProposta(dados: {
     prestadorId: prestador.id,
     clienteNome: dados.clienteNome,
     clienteEmail: dados.clienteEmail,
-    categoria: getTemplateById(dados.templateId)?.categoria ?? "consultoria",
+    categoria: getTemplateById(dados.templateId)?.categoria ?? "outro",
     templateId: dados.templateId,
     titulo: exigirTexto(dados.titulo, "título"),
     escopo: exigirTexto(dados.escopo, "escopo"),

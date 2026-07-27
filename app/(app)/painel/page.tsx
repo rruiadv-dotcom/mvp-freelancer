@@ -13,6 +13,7 @@ import {
 } from "@/lib/mockStore";
 import { LABEL_PERIODO, classificarData } from "@/lib/agendaUtil";
 import { montarPendencias } from "@/lib/pendencias";
+import { ConviteInstalacao } from "@/components/ConviteInstalacao";
 import { Faturamento } from "./Faturamento";
 import { PrecisaDeVoce } from "./PrecisaDeVoce";
 import { PrimeirosPassos } from "./PrimeirosPassos";
@@ -58,6 +59,8 @@ export default async function PainelPage() {
 
   return (
     <div>
+      <ConviteInstalacao />
+
       {workspaceVazio ? (
         <PrimeirosPassos cadastroCompleto={faltandoCadastro.length === 0} />
       ) : (

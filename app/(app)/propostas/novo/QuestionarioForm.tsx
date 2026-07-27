@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CampoDinheiro, paraNumero } from "@/components/CampoDinheiro";
 import { CampoQuestionario } from "@/components/CampoQuestionario";
 import { QuestionarioPersonalizacao } from "@/components/QuestionarioPersonalizacao";
 import { SeletorDataHoraAgenda } from "@/components/SeletorDataHoraAgenda";
@@ -95,7 +96,7 @@ export function QuestionarioForm({
         templateId,
         titulo: tituloFinal,
         escopo: escopo || "A combinar",
-        valor: Number(valor) || 0,
+        valor: Number(paraNumero(valor)) || 0,
         prazoDias: dataAgendada ? diasEntreHojeE(dataAgendada) : 0,
         formaPagamento: formaPagamento || "Combinado diretamente com o cliente",
         dataAgendada: dataAgendada || undefined,
@@ -170,14 +171,11 @@ export function QuestionarioForm({
           <label className="block text-sm font-medium text-neutral-700">
             4. Quanto vai cobrar (R$)?
           </label>
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            value={valor}
-            onChange={(e) => setValor(e.target.value)}
-            placeholder="1500"
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+          <CampoDinheiro
+            valor={valor}
+            onChange={setValor}
+            placeholder="1.500,00"
+            className="mt-1"
           />
         </div>
 
@@ -248,12 +246,35 @@ export function QuestionarioForm({
 
         {erro && <p className="text-sm text-red-600">{erro}</p>}
 
+        {/* No computador o botão fica no fluxo normal do formulário. */}
         <button
           type="submit"
           disabled={enviando}
-          className="w-full rounded-md bg-emerald-700 px-5 py-3 text-base font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 sm:w-auto"
+          className="hidden rounded-md bg-emerald-700 px-5 py-3 text-base font-semibold text-white hover:bg-emerald-800 disabled:opacity-60 sm:inline-block sm:w-auto"
         >
           {enviando ? "Gerando orçamento…" : "Gerar orçamento"}
+        </button>
+      </div>
+
+      {/* Celular: barra fixa com o valor e o botão sempre à vista. Sem
+          ela, o botão de gerar ficava depois de oito perguntas mais o
+          questionário — longe demais para quem está de pé, na rua. */}
+      <div
+        className="fixed inset-x-0 bottom-[56px] z-30 flex items-center gap-3 border-t border-neutral-200 bg-white px-4 py-3 sm:hidden"
+        style={{ paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))" }}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-neutral-500">Valor do orçamento</p>
+          <p className="truncate text-lg font-bold text-neutral-900">
+            {valor ? `R$ ${valor}` : "a definir"}
+          </p>
+        </div>
+        <button
+          type="submit"
+          disabled={enviando}
+          className="min-h-[48px] shrink-0 rounded-md bg-emerald-700 px-5 text-base font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+        >
+          {enviando ? "Gerando…" : "Gerar orçamento"}
         </button>
       </div>
 

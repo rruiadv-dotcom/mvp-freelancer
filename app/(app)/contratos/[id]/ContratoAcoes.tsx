@@ -12,16 +12,21 @@ import {
   cancelarContratoAction,
   concluirContratoAction,
   enviarParaAssinaturaAction,
+  reemitirLinkAssinaturaAction,
 } from "./actions";
 
 export function ContratoAcoes({
   contrato,
   linkAssinatura,
   clienteTelefone,
+  linkExpirado,
+  diasParaExpirar,
 }: {
   contrato: Contrato;
   linkAssinatura: string;
   clienteTelefone?: string;
+  linkExpirado: boolean;
+  diasParaExpirar?: number;
 }) {
   const [isPending, startTransition] = useTransition();
   const [copiado, setCopiado] = useState(false);
@@ -68,6 +73,13 @@ export function ContratoAcoes({
     );
   }
 
+  function reemitirLink() {
+    rodar(
+      () => reemitirLinkAssinaturaAction(contrato.id),
+      "Não foi possível gerar um link novo. Tente de novo."
+    );
+  }
+
   function cancelar() {
     setConfirmandoCancelamento(false);
     rodar(
@@ -101,6 +113,31 @@ export function ContratoAcoes({
 
       {contrato.status === "aguardando_assinatura" && (
         <div className="space-y-2">
+          {linkExpirado ? (
+            <div className="rounded-md border border-amber-300 bg-amber-50 p-3">
+              <p className="text-sm font-medium text-amber-900">
+                O prazo deste link venceu.
+              </p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Por segurança o link tem validade. Gere um novo para enviar ao
+                cliente — o contrato continua o mesmo.
+              </p>
+              <button
+                disabled={isPending}
+                onClick={reemitirLink}
+                className="mt-2 w-full rounded-md bg-amber-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-amber-800 disabled:opacity-60"
+              >
+                {isPending ? "Gerando…" : "Gerar link novo"}
+              </button>
+            </div>
+          ) : (
+            diasParaExpirar !== undefined && (
+              <p className="text-xs text-neutral-500">
+                Este link vale por mais {diasParaExpirar}{" "}
+                {diasParaExpirar === 1 ? "dia" : "dias"}.
+              </p>
+            )
+          )}
           <a
             href={linkWhatsApp(
               mensagemContratoPronto(contrato, linkAssinaturaCompleto),
@@ -114,10 +151,19 @@ export function ContratoAcoes({
           </a>
           <button
             onClick={copiarLink}
-            className="w-full rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+            className="w-full rounded-md border border-neutral-300 px-4 py-2.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
           >
             {copiado ? "Link copiado!" : "Ou copiar o link"}
           </button>
+          {!linkExpirado && (
+            <button
+              disabled={isPending}
+              onClick={reemitirLink}
+              className="w-full rounded-md border border-neutral-300 px-4 py-2.5 text-xs font-medium text-neutral-500 hover:bg-neutral-50 disabled:opacity-60"
+            >
+              Gerar link novo (invalida o anterior)
+            </button>
+          )}
         </div>
       )}
 
@@ -196,14 +242,14 @@ export function ContratoAcoes({
             <button
               disabled={isPending}
               onClick={cancelar}
-              className="rounded-md bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
+              className="min-h-[40px] rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-60"
             >
               Sim, cancelar
             </button>
             <button
               disabled={isPending}
               onClick={() => setConfirmandoCancelamento(false)}
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+              className="min-h-[40px] rounded-md border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
             >
               Voltar
             </button>

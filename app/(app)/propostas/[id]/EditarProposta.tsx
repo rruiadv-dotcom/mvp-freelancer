@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { CampoDinheiro, paraNumero } from "@/components/CampoDinheiro";
 import { QuestionarioPersonalizacao } from "@/components/QuestionarioPersonalizacao";
 import { SeletorDataHoraAgenda } from "@/components/SeletorDataHoraAgenda";
 import { ItemAgenda, Proposta } from "@/lib/types";
@@ -44,7 +45,7 @@ export function EditarProposta({
           clienteEmail: clienteEmail.trim() || undefined,
           titulo: titulo.trim(),
           escopo: escopo.trim(),
-          valor: Number(valor) || 0,
+          valor: Number(paraNumero(valor)) || 0,
           prazoDias: dataAgendada ? diasEntreHojeE(dataAgendada) : 0,
           formaPagamento: formaPagamento.trim(),
           dataAgendada: dataAgendada || undefined,
@@ -122,14 +123,7 @@ export function EditarProposta({
         <label className="block text-xs font-medium text-neutral-600">
           Valor (R$)
         </label>
-        <input
-          value={valor}
-          onChange={(e) => setValor(e.target.value)}
-          type="number"
-          min={0}
-          step="0.01"
-          className="mt-1 w-full rounded-md border border-neutral-300 px-2.5 py-1.5 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-        />
+        <CampoDinheiro valor={valor} onChange={setValor} className="mt-1" />
       </div>
 
       <div>

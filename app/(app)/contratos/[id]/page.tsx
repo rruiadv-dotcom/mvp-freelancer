@@ -1,9 +1,17 @@
 import { notFound } from "next/navigation";
 import { PageHeader, formatBRL, formatDataCurta } from "@/components/SummaryCard";
 import { StatusContratoBadge } from "@/components/StatusBadge";
-import { getCliente, getContrato } from "@/lib/mockStore";
+import { getCliente, getContrato, linkAssinaturaExpirado } from "@/lib/mockStore";
 import { formatDataLonga } from "@/lib/agendaUtil";
+import { TipoEventoAssinatura } from "@/lib/types";
 import { AcoesDocumento } from "./AcoesDocumento";
+
+const ROTULO_EVENTO: Record<TipoEventoAssinatura, string> = {
+  link_gerado: "link de assinatura gerado",
+  link_reemitido: "link reemitido (o anterior deixou de valer)",
+  link_aberto: "link aberto pelo cliente",
+  assinado: "contrato assinado",
+};
 import { AgendamentoContrato } from "./AgendamentoContrato";
 import { ContratoAcoes } from "./ContratoAcoes";
 import { EditarContrato } from "./EditarContrato";
@@ -19,6 +27,15 @@ export default async function ContratoDetalhePage({
 
   const cliente = await getCliente(contrato.clienteId);
   const linkAssinatura = `/assinar/${contrato.linkAssinaturaToken}`;
+  const linkExpirado = linkAssinaturaExpirado(contrato);
+  const diasParaExpirar = contrato.linkAssinaturaExpiraEm
+    ? Math.max(
+        0,
+        Math.ceil(
+          (+new Date(contrato.linkAssinaturaExpiraEm) - Date.now()) / 86400000
+        )
+      )
+    : undefined;
 
   return (
     <div>
@@ -35,9 +52,13 @@ export default async function ContratoDetalhePage({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px] print:block">
+      {/* No celular as AÇÕES vêm primeiro (order-1) e o texto depois: com a
+          ordem original, enviar um contrato para assinatura exigia rolar o
+          documento jurídico inteiro até o fim para achar o botão. No
+          computador a lateral volta para a direita. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_300px] print:block">
         {/* Este bloco é o que sai no papel / PDF (ver AcoesDocumento). */}
-        <div className="rounded-xl border border-neutral-200 bg-white p-5 print:border-0 print:p-0">
+        <div className="order-2 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 lg:order-1 print:border-0 print:p-0">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-neutral-500 print:hidden">
             Texto do contrato
           </p>
@@ -83,15 +104,45 @@ export default async function ContratoDetalhePage({
                 Impressão digital do documento (SHA-256):{" "}
                 {contrato.assinatura.hashDocumento}
               </p>
-              <p className="mt-2 text-[11px] text-neutral-400">
-                Assinatura eletrônica simples, nos termos da Lei 14.063/2020 e da
-                Medida Provisória 2.200-2/2001.
+              {contrato.auditoriaAssinatura &&
+                contrato.auditoriaAssinatura.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
+                      Trilha de auditoria
+                    </p>
+                    <ul className="mt-1 space-y-0.5 text-[11px] text-neutral-600">
+                      {contrato.auditoriaAssinatura.map((evento, i) => (
+                        <li key={`${evento.tipo}-${i}`}>
+                          {new Intl.DateTimeFormat("pt-BR", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          }).format(new Date(evento.dataHoraISO))}{" "}
+                          — {ROTULO_EVENTO[evento.tipo] ?? evento.tipo}
+                          {evento.ip ? ` · IP ${evento.ip}` : ""}
+                          {evento.navegador ? ` · ${evento.navegador}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+              {contrato.assinatura.termoAceito && (
+                <p className="mt-3 text-[11px] italic leading-snug text-neutral-500">
+                  Termo aceito no ato: &ldquo;{contrato.assinatura.termoAceito}&rdquo;
+                </p>
+              )}
+
+              <p className="mt-2 text-[11px] leading-snug text-neutral-400">
+                Assinatura eletrônica simples, admitida entre as partes nos
+                termos do art. 10, § 2º, da MP 2.200-2/2001 e dos arts. 107 e
+                219 do Código Civil. A integridade pode ser conferida em
+                /verificar com o código acima.
               </p>
             </div>
           )}
         </div>
 
-        <aside className="space-y-4 print:hidden">
+        <aside className="order-1 space-y-4 lg:order-2 print:hidden">
           <div className="rounded-xl border border-neutral-200 bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">
               Resumo
@@ -163,6 +214,8 @@ export default async function ContratoDetalhePage({
             contrato={contrato}
             linkAssinatura={linkAssinatura}
             clienteTelefone={cliente?.telefone}
+            linkExpirado={linkExpirado}
+            diasParaExpirar={diasParaExpirar}
           />
         </aside>
       </div>

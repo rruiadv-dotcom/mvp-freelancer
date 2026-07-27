@@ -59,14 +59,14 @@ export function EditarStatusProposta({
         <button
           disabled={isPending}
           onClick={() => aplicar(confirmando as "aceita" | "recusada")}
-          className="rounded-md bg-emerald-700 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="min-h-[40px] rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
         >
           {isPending ? "…" : "Sim"}
         </button>
         <button
           disabled={isPending}
           onClick={() => setConfirmando(null)}
-          className="rounded-md border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+          className="min-h-[40px] rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
         >
           Não
         </button>

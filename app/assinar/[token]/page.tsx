@@ -1,8 +1,13 @@
 import { notFound } from "next/navigation";
-import { getContratoPorToken } from "@/lib/mockStore";
+import {
+  getContratoPorToken,
+  linkAssinaturaExpirado,
+  TERMO_ACEITE_ASSINATURA,
+} from "@/lib/mockStore";
 import { formatBRL } from "@/components/SummaryCard";
 import { formatDataLonga } from "@/lib/agendaUtil";
 import { AssinaturaForm } from "./AssinaturaForm";
+import { RegistrarAbertura } from "./RegistrarAbertura";
 
 // Página PÚBLICA — é o link que o cliente do freelancer recebe. Não usa o
 // layout com menu lateral (Shell), porque quem abre não tem conta no app.
@@ -16,9 +21,15 @@ export default async function AssinarPage({
   if (!contrato) notFound();
 
   const jaAssinado = Boolean(contrato.assinatura);
+  const expirado = linkAssinaturaExpirado(contrato);
+  const podeAssinar =
+    !jaAssinado && !expirado && contrato.status === "aguardando_assinatura";
 
   return (
-    <div className="min-h-screen bg-neutral-50 px-4 py-8">
+    <div className="min-h-screen bg-neutral-50 px-4 py-6 sm:py-8">
+      {/* Registra a abertura do link na trilha de auditoria. */}
+      {!jaAssinado && <RegistrarAbertura token={token} />}
+
       <div className="mx-auto max-w-2xl">
         <div className="mb-4 flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-700 text-sm font-bold text-white">
@@ -29,7 +40,7 @@ export default async function AssinarPage({
           </p>
         </div>
 
-        <div className="rounded-xl border border-neutral-200 bg-white p-5">
+        <div className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
           <h1 className="text-lg font-semibold text-neutral-900">
             {contrato.titulo}
           </h1>
@@ -41,23 +52,53 @@ export default async function AssinarPage({
                 }`
               : "A combinar"}
           </p>
-          <pre className="mt-4 max-h-96 overflow-y-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-4 font-sans text-sm leading-relaxed text-neutral-800">
+
+          {/* O texto rola junto com a página. Antes ficava preso num quadro
+              com rolagem própria (max-h + overflow), o que no celular fazia
+              o dedo mover o quadro errado e prendia a leitura. */}
+          <pre className="mt-4 whitespace-pre-wrap rounded-md bg-neutral-50 p-3 font-sans text-sm leading-relaxed text-neutral-800 sm:p-4">
             {contrato.textoContrato}
           </pre>
         </div>
 
-        <div className="mt-4 rounded-xl border border-neutral-200 bg-white p-5">
+        <div className="mt-4 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5">
           {jaAssinado ? (
             <div className="text-center">
-              <p className="text-emerald-700 font-medium">
+              <p className="font-medium text-emerald-700">
                 ✓ Este contrato já foi assinado.
               </p>
               <p className="mt-1 text-sm text-neutral-500">
-                Assinado por {contrato.assinatura?.nomeDeclarado}
+                Assinado por {contrato.assinatura?.nomeDeclarado} em{" "}
+                {new Intl.DateTimeFormat("pt-BR", {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                }).format(new Date(contrato.assinatura!.dataHoraISO))}
+                .
+              </p>
+              <p className="mt-3 break-all rounded-md bg-neutral-50 p-2 text-xs text-neutral-500">
+                Código de verificação do documento:{" "}
+                <span className="font-mono">
+                  {contrato.assinatura?.hashDocumento}
+                </span>
+              </p>
+              <p className="mt-1 text-xs text-neutral-400">
+                Guarde este código — com ele qualquer pessoa pode conferir, na
+                página /verificar, que o contrato não foi alterado depois da
+                assinatura.
               </p>
             </div>
-          ) : contrato.status === "aguardando_assinatura" ? (
-            <AssinaturaForm token={token} />
+          ) : expirado ? (
+            <div className="text-center">
+              <p className="font-medium text-amber-800">
+                O prazo deste link venceu.
+              </p>
+              <p className="mt-1 text-sm text-neutral-500">
+                Por segurança, os links de assinatura têm validade. Peça ao
+                prestador que envie um link novo — o contrato continua o mesmo.
+              </p>
+            </div>
+          ) : podeAssinar ? (
+            <AssinaturaForm token={token} termo={TERMO_ACEITE_ASSINATURA} />
           ) : (
             <p className="text-center text-sm text-neutral-500">
               {contrato.status === "cancelado"
@@ -67,10 +108,17 @@ export default async function AssinarPage({
           )}
         </div>
 
-        <p className="mt-4 text-center text-xs text-neutral-400">
-          Assinatura eletrônica simples, nos termos da Lei 14.063/2020 e da
-          Medida Provisória 2.200-2/2001. Ao assinar, seu nome, documento,
-          e-mail, IP e horário ficam registrados junto ao contrato.
+        {/* Fundamento legal: para um contrato entre particulares, a base é a
+            MP 2.200-2/2001 e a liberdade de forma do Código Civil — a Lei
+            14.063/2020, antes citada aqui, trata de assinaturas em
+            interações com entes públicos, atos de pessoas jurídicas e
+            saúde, e não do contrato privado que este documento representa. */}
+        <p className="mt-4 text-center text-xs leading-relaxed text-neutral-400">
+          Assinatura eletrônica simples, admitida entre as partes nos termos do
+          art. 10, § 2º, da MP 2.200-2/2001 e dos arts. 107 e 219 do Código
+          Civil. Ao assinar, ficam registrados seu nome, documento e e-mail
+          declarados, o endereço IP e o navegador utilizados, a data e a hora
+          do aceite e a impressão digital (SHA-256) do texto assinado.
         </p>
       </div>
     </div>

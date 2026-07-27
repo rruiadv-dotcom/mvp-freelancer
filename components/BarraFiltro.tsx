@@ -47,7 +47,7 @@ export function BarraFiltro({
           value={busca}
           onChange={(e) => onBusca(e.target.value)}
           placeholder={placeholder}
-          className="w-full rounded-md border border-neutral-300 py-2 pl-9 pr-3 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+          className="w-full rounded-md border border-neutral-300 py-3 pl-9 pr-3 text-base focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600 sm:py-2 sm:text-sm"
         />
       </div>
 
@@ -60,7 +60,7 @@ export function BarraFiltro({
                 key={o.valor}
                 type="button"
                 onClick={() => onFiltro(o.valor)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                className={`min-h-[36px] rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
                   ativo
                     ? "bg-emerald-700 text-white"
                     : "border border-neutral-300 text-neutral-600 hover:bg-neutral-50"

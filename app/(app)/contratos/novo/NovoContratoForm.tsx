@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CampoDinheiro } from "@/components/CampoDinheiro";
 import { SeletorHora } from "@/components/SeletorHora";
 import { QuestionarioPersonalizacao } from "@/components/QuestionarioPersonalizacao";
 import { ContractTemplate } from "@/lib/contractTemplates";
@@ -36,6 +37,7 @@ export function NovoContratoForm({
   const [respostasQuestionario, setRespostasQuestionario] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  const [valor, setValor] = useState("");
 
   const templateSelecionado = templates.find((t) => t.id === templateId);
 
@@ -187,14 +189,12 @@ export function NovoContratoForm({
             <label className="block text-sm font-medium text-neutral-700">
               Valor (R$)
             </label>
-            <input
+            <CampoDinheiro
               name="valor"
-              type="number"
-              min={0}
-              step="0.01"
-              required
-              placeholder="1500"
-              className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+              valor={valor}
+              onChange={setValor}
+              placeholder="1.500,00"
+              className="mt-1"
             />
           </div>
           <div>

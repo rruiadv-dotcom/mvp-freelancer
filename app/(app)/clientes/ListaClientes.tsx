@@ -47,7 +47,7 @@ export function ListaClientes({ clientes }: { clientes: Cliente[] }) {
                   className="block rounded-xl border border-neutral-200 bg-white p-3 hover:bg-neutral-50"
                 >
                   <p className="font-medium text-neutral-900">{c.nome}</p>
-                  <p className="mt-0.5 text-xs text-neutral-500">{c.documento}</p>
+                  <p className="mt-0.5 text-sm text-neutral-500">{c.documento}</p>
                   <p className="text-xs text-neutral-500">{c.email}</p>
                   {!c.telefone && (
                     <p className="mt-1 text-xs text-amber-700">Sem telefone cadastrado</p>

@@ -22,6 +22,10 @@ export const viewport: Viewport = {
   themeColor: "#047857",
   width: "device-width",
   initialScale: 1,
+  // Ocupa a tela inteira em aparelhos com entalhe/barra de gestos; as
+  // áreas seguras são respeitadas via env(safe-area-inset-*) onde importa
+  // (ver a barra fixa em components/Shell.tsx).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

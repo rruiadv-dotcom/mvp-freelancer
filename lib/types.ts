@@ -18,13 +18,36 @@ export type FormaRecebimento = "pix_asaas" | "outro";
 
 export type StatusProposta = "enviada" | "aceita" | "recusada";
 
-export type CategoriaServico =
-  | "jardinagem"
-  | "design"
-  | "consultoria"
-  | "desenvolvimento"
-  | "marketing"
-  | "aulas_particulares";
+/**
+ * Categorias de serviço — a lista é a fonte única da verdade, e o TIPO é
+ * derivado dela. Antes isto era uma união fechada escrita à mão: incluir
+ * uma profissão nova exigia editar o tipo, os modelos de contrato e o
+ * questionário em três arquivos separados, o que garantia que a lista
+ * envelhecesse. Agora basta acrescentar aqui, criar o modelo em
+ * lib/contractTemplates.ts e (opcionalmente) as perguntas específicas em
+ * lib/questionarioContrato.ts.
+ *
+ * "outro" é o coringa: o modelo genérico atende qualquer profissão que
+ * ainda não tenha modelo próprio, para que ninguém fique de fora.
+ */
+export const CATEGORIAS_SERVICO = [
+  "jardinagem",
+  "obras_reformas",
+  "assistencia_tecnica",
+  "limpeza_domestica",
+  "beleza_estetica",
+  "fotografia_eventos",
+  "transporte_fretes",
+  "saude_bem_estar",
+  "aulas_particulares",
+  "design",
+  "desenvolvimento",
+  "marketing",
+  "consultoria",
+  "outro",
+] as const;
+
+export type CategoriaServico = (typeof CATEGORIAS_SERVICO)[number];
 
 export interface Prestador {
   id: string;
@@ -55,8 +78,37 @@ export interface AssinaturaEletronica {
   documentoDeclarado: string;
   emailDeclarado: string;
   ip: string;
+  // User-agent de quem assinou — junto com o IP, compõe o mínimo de
+  // evidência técnica da origem do aceite.
+  navegador?: string;
   dataHoraISO: string;
   hashDocumento: string;
+  // Texto exato do termo aceito na hora da assinatura, guardado por
+  // extenso: se a redação da tela mudar depois, continua sendo possível
+  // provar o que a pessoa efetivamente aceitou.
+  termoAceito?: string;
+}
+
+/**
+ * TRILHA DE AUDITORIA DA ASSINATURA
+ * ---------------------------------------------------------------------
+ * Antes, o contrato guardava só o instante do aceite. Sem o histórico de
+ * quando o link foi gerado e quando (e de onde) foi aberto, a prova da
+ * assinatura ficava restrita a um único ponto no tempo — e é justamente
+ * a cadeia de eventos que sustenta a autoria de uma assinatura
+ * eletrônica simples se ela for questionada.
+ */
+export type TipoEventoAssinatura =
+  | "link_gerado"
+  | "link_aberto"
+  | "assinado"
+  | "link_reemitido";
+
+export interface EventoAssinatura {
+  tipo: TipoEventoAssinatura;
+  dataHoraISO: string;
+  ip?: string;
+  navegador?: string;
 }
 
 export interface Contrato {
@@ -79,6 +131,12 @@ export interface Contrato {
   // no texto do contrato, em vez de depender só do campo livre "escopo".
   respostasQuestionario?: Record<string, string>;
   linkAssinaturaToken: string;
+  // Data-limite (ISO) do link público de assinatura. Um link permanente
+  // circula por encaminhamento e continua valendo indefinidamente; com
+  // prazo, o prestador reemite quando for realmente enviar.
+  linkAssinaturaExpiraEm?: string;
+  // Histórico de eventos do processo de assinatura (ver EventoAssinatura).
+  auditoriaAssinatura?: EventoAssinatura[];
   assinatura?: AssinaturaEletronica;
   // Data (ISO, só a parte da data) em que o serviço foi combinado para
   // acontecer. Opcional — alimenta a Agenda (ver app/(app)/agenda).

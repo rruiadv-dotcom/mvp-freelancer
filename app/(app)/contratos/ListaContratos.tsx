@@ -87,8 +87,8 @@ export function ListaContratos({
                     <p className="font-medium text-neutral-900">{c.titulo}</p>
                     <StatusContratoBadge status={c.status} />
                   </div>
-                  <p className="mt-0.5 text-xs text-neutral-500">{c.clienteNome}</p>
-                  <div className="mt-1 flex items-center justify-between text-xs">
+                  <p className="mt-0.5 text-sm text-neutral-500">{c.clienteNome}</p>
+                  <div className="mt-1.5 flex items-center justify-between text-sm">
                     <span className="font-medium text-neutral-700">
                       {formatBRL(c.valor)}
                     </span>

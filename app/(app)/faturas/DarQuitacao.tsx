@@ -34,14 +34,14 @@ export function DarQuitacao({ faturaId }: { faturaId: string }) {
         <button
           disabled={isPending}
           onClick={confirmar}
-          className="rounded-md bg-emerald-700 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="min-h-[40px] rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
         >
           {isPending ? "…" : "Sim"}
         </button>
         <button
           disabled={isPending}
           onClick={() => setConfirmando(false)}
-          className="rounded-md border border-neutral-300 px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-50"
+          className="min-h-[40px] rounded-md border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-600 hover:bg-neutral-50"
         >
           Não
         </button>
@@ -53,7 +53,7 @@ export function DarQuitacao({ faturaId }: { faturaId: string }) {
     <div className="text-right">
       <button
         onClick={() => setConfirmando(true)}
-        className="rounded-md border border-emerald-600 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+        className="min-h-[40px] rounded-md border border-emerald-600 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50"
       >
         Dar quitação
       </button>

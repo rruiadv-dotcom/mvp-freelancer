@@ -7,6 +7,7 @@ import {
   cancelarContrato,
   concluirContrato,
   enviarParaAssinatura,
+  reemitirLinkAssinatura,
 } from "@/lib/mockStore";
 
 export async function enviarParaAssinaturaAction(id: string) {
@@ -31,6 +32,12 @@ export async function concluirContratoAction(
   revalidatePath("/contratos");
   revalidatePath("/painel");
   revalidatePath("/faturas");
+}
+
+export async function reemitirLinkAssinaturaAction(id: string) {
+  const contrato = await reemitirLinkAssinatura(id);
+  revalidatePath(`/contratos/${id}`);
+  return { token: contrato.linkAssinaturaToken };
 }
 
 export async function cancelarContratoAction(id: string) {
